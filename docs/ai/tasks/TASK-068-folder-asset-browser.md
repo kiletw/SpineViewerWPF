@@ -158,6 +158,8 @@ Found during the manual check (pre-existing, not changed here): inspecting
 `artifacts/official-v38/spineboy/spineboy-pro.skel` without a Runtime override
 does not finish (the CLI `inspect` was still running after 60 s; the official
 v38 script always passes `3.8.95`). Because details load one file at a time,
-such a file keeps the background busy and leaves later rows at `…`. TBD:
-root cause in Runtime auto-detection for binary skeletons, and a per-file
-time limit in the browser.
+such a file keeps the background busy and leaves later rows at `…`. TASK-078
+fixed the root cause (automatic detection now tries only adapters matching the
+export's major.minor version; the 2.1.25 binary parser looped on 3.8 data), so
+the file now inspects as 3.8.55 in about 0.35 s. TBD: a per-file time limit in
+the browser for other files that stall a Runtime parser.
