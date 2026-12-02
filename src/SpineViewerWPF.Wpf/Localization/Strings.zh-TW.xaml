@@ -178,6 +178,10 @@
     <sys:String x:Key="Text.ShowAxes">顯示座標軸</sys:String>
     <sys:String x:Key="Text.ShowAxesHint">顯示通過場景原點的 X 軸（紅）與 Y 軸（綠），以及選取圖層的原點。不會寫入截圖或匯出。</sys:String>
     <sys:String x:Key="Text.ShowExportFrame">顯示匯出範圍</sys:String>
+    <sys:String x:Key="Text.ShowBones">顯示骨骼</sys:String>
+    <sys:String x:Key="Text.ShowBonesHint">為每個可見圖層畫出骨骼（從關節到骨骼末端）。不會寫入截圖或匯出。</sys:String>
+    <sys:String x:Key="Text.ShowBounds">顯示邊界</sys:String>
+    <sys:String x:Key="Text.ShowBoundsHint">框出每個可見圖層目前姿勢的骨架邊界。不會寫入截圖或匯出。</sys:String>
     <sys:String x:Key="Text.ShowExportFrameHint">在「固定尺寸」匯出時，框出以場景原點為中心的匯出範圍，並讓範圍外變暗。不會寫入截圖或匯出。</sys:String>
     <sys:String x:Key="Text.CopyScreenshot">複製截圖</sys:String>
     <sys:String x:Key="Text.CopyScreenshotHint">把與「截圖」相同的圖片複製到剪貼簿；支援 PNG 的程式可保留透明。</sys:String>

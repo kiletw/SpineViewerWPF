@@ -1677,6 +1677,34 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
 
     public bool IsExportFrameVisible => ShowExportFrame && IsExportFixedSize;
 
+    // TASK-079: preview-only debug geometry, remembered in user settings. The
+    // CPU preview fetches scenes for it only while a view is on.
+    public bool ShowBones
+    {
+        get => userSettings.ShowBones;
+        set
+        {
+            if (userSettings.ShowBones == value) return;
+            userSettings.SetShowBones(value);
+            Changed();
+            QueuePreviewRender();
+        }
+    }
+
+    public bool ShowBounds
+    {
+        get => userSettings.ShowBounds;
+        set
+        {
+            if (userSettings.ShowBounds == value) return;
+            userSettings.SetShowBounds(value);
+            Changed();
+            QueuePreviewRender();
+        }
+    }
+
+    private bool IsDebugGeometryVisible => ShowBones || ShowBounds;
+
     // TASK-076: facts for Help > About.
     public AboutInfo CreateAboutInfo() => AboutInfo.Create(
         typeof(ShellViewModel).Assembly,
@@ -2795,6 +2823,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 // Each raster is centered on the scene point at the view center;
                 // the view applies only the layer's flips and rotation.
                 var cameras = layers.Select(layer => PlaceInView(layer.ToDocument(), width, height).Camera).ToArray();
+                var debugGeometry = IsDebugGeometryVisible;
                 var rendered = await Task.Run(
                     () => layers.Select((layer, index) =>
                     {
@@ -2811,13 +2840,27 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                             slots: layer.SlotDisplaySettings,
                             camera: cameras[index],
                             mix: mixes[index]);
-                        return (Layer: layer, Frame: frame);
+                        var scene = debugGeometry
+                            ? layer.RenderSession.RenderScene(
+                                layer.Animation,
+                                Math.Min(time, (float)layer.Duration),
+                                layer.Pma,
+                                string.IsNullOrWhiteSpace(layer.SelectedSkin) ? [] : [layer.SelectedSkin],
+                                playbackCancellation.Token,
+                                (float)layer.TrackAlpha,
+                                layer.SlotDisplaySettings,
+                                mix: mixes[index])
+                            : null;
+                        return (Layer: layer, Frame: frame, Scene: scene);
                     }).ToArray(),
                     playbackCancellation.Token);
                 if (!playbackCancellation.IsCancellationRequested && layers.All(sceneLayers.Contains))
                 {
                     foreach (var item in rendered)
+                    {
+                        if (item.Scene is not null) item.Layer.PublishScene(item.Scene);
                         item.Layer.PublishFrame(item.Frame);
+                    }
                     Changed(nameof(PreviewFrame));
                     Changed(nameof(HasRenderedPreview));
                     Changed(nameof(PreviewResolutionLabel));

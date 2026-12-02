@@ -138,6 +138,7 @@ try
     AboutSmoke.Run(assetService, new ViewerProjectStore());
     LocalizationSmoke.Run();
     RuntimeDetectionSmoke.Run(assetService, root);
+    DebugGeometrySmoke.Run(assetService, root);
     var discovered = assetService.Inspect(Path.Combine(fixtureDirectory, "minimal.json"), null, null);
     Assert(discovered.Asset.AtlasPath == Path.GetFullPath(Path.Combine(fixtureDirectory, "minimal.atlas")), "Same-stem atlas discovery failed.");
     using (var sceneSession = assetService.OpenRenderSession(Path.Combine(fixtureDirectory, "minimal.json"), null, "4.1").Session)

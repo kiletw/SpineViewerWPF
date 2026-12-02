@@ -814,6 +814,8 @@
                 <MenuItem Header="{DynamicResource Text.Fit}" InputGestureText="F" Command="{Binding FitCommand}" />
                 <MenuItem Header="{DynamicResource Text.ShowAxes}" IsCheckable="True" IsChecked="{Binding ShowAxes}" ToolTip="{DynamicResource Text.ShowAxesHint}" AutomationProperties.AutomationId="Main.Menu.View.ShowAxes" />
                 <MenuItem Header="{DynamicResource Text.ShowExportFrame}" IsCheckable="True" IsChecked="{Binding ShowExportFrame}" ToolTip="{DynamicResource Text.ShowExportFrameHint}" AutomationProperties.AutomationId="Main.Menu.View.ShowExportFrame" />
+                <MenuItem Header="{DynamicResource Text.ShowBones}" IsCheckable="True" IsChecked="{Binding ShowBones}" ToolTip="{DynamicResource Text.ShowBonesHint}" AutomationProperties.AutomationId="Main.Menu.View.ShowBones" />
+                <MenuItem Header="{DynamicResource Text.ShowBounds}" IsCheckable="True" IsChecked="{Binding ShowBounds}" ToolTip="{DynamicResource Text.ShowBoundsHint}" AutomationProperties.AutomationId="Main.Menu.View.ShowBounds" />
                 <MenuItem Header="{DynamicResource Text.FullScreen}" InputGestureText="F11" Command="{x:Static local:MainWindow.ToggleFullScreenCommand}" IsChecked="{Binding IsFullScreen, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" AutomationProperties.AutomationId="Main.Menu.View.FullScreen" />
                 <MenuItem Header="{DynamicResource Text.Diagnostics}" InputGestureText="Ctrl+D" Command="{Binding DiagnosticsCommand}" />
                 <Separator />
@@ -1467,6 +1469,16 @@
                                           FrameHeight="{Binding ExportHeight}"
                                           Visibility="{Binding HasAsset, Converter={StaticResource BooleanToVisibilityConverter}}"
                                           AutomationProperties.AutomationId="Main.Viewport.Guides" />
+
+                    <local:ViewportDebugGeometry Margin="14"
+                                                 Zoom="{Binding ViewportZoom}"
+                                                 PanX="{Binding ViewportPanX}"
+                                                 PanY="{Binding ViewportPanY}"
+                                                 ShowBones="{Binding ShowBones}"
+                                                 ShowBounds="{Binding ShowBounds}"
+                                                 Layers="{Binding SceneLayers}"
+                                                 Visibility="{Binding HasAsset, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                 AutomationProperties.AutomationId="Main.Viewport.DebugGeometry" />
 
                     <!-- TASK-074: the last Spine event key passed during playback. -->
                     <Border HorizontalAlignment="Center"

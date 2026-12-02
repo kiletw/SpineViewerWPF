@@ -109,6 +109,31 @@ static class ViewportCameraSmoke
         Check(!shell.IsExportFrameVisible && !reloaded.ShowAxes && !reloaded.ShowExportFrame && !shell.IsDirty,
             "Guide toggles were not remembered or dirtied the project.");
         Console.WriteLine("TASK-071: scene camera, fit, screenshot, and guides passed.");
+
+        // TASK-079: debug geometry is off by default, remembered, refreshed by the
+        // CPU preview while on, and never part of Screenshot.
+        Check(!shell.ShowBones && !shell.ShowBounds, "Debug geometry defaults were wrong.");
+        shell.IsPlaying = false;
+        await Task.Delay(200);
+        var plainPreview = shell.PreviewFrame!;
+        var shellLayer = shell.SceneLayers.Single();
+        var before = shellLayer.PreviewScene;
+        shell.ShowBones = true;
+        await Until(() => shellLayer.PreviewScene is { Bones.Count: > 0 } scene && !ReferenceEquals(scene, before),
+            "The CPU preview did not publish bones while Show Bones was on.");
+        shell.ShowBounds = true;
+        await Task.Delay(200);
+        File.Delete(capture);
+        var debugPreview = shell.PreviewFrame!;
+        shell.ScreenshotCommand.Execute(null);
+        await Until(() => File.Exists(capture), "Screenshot with debug geometry did not finish.");
+        await Task.Delay(100);
+        Check(Read(capture).Bgra32.SequenceEqual(debugPreview.Bgra32) && debugPreview.Bgra32.SequenceEqual(plainPreview.Bgra32),
+            "Debug geometry changed the CPU viewport or Screenshot.");
+        var debugSettings = UserSettingsStore.Load(Path.Combine(root, "settings.json"));
+        Check(debugSettings.ShowBones && debugSettings.ShowBounds && !shell.IsDirty,
+            "Debug geometry toggles were not remembered or dirtied the project.");
+        Console.WriteLine("TASK-079: shell debug geometry passed.");
     }
 
     private static SceneLayerDocument Layer(AnimationExportRequest request, double x, double y, double scale, double rotation, bool flipX, bool flipY) =>
