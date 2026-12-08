@@ -195,7 +195,8 @@ public sealed record AnimationExportRequest(
 public sealed record AnimationBatchExportRequest(
     AnimationExportRequest Template,
     IReadOnlyList<string> Animations,
-    int? SceneLayerIndex = null);
+    int? SceneLayerIndex = null,
+    bool SpriteSheet = false);
 
 public sealed record AnimationBatchItemResult(
     string Animation,
@@ -229,6 +230,18 @@ public sealed record EncodedAnimationResult(
     string OutputPath,
     int FrameCount,
     float DurationSeconds,
+    int Width,
+    int Height);
+
+// TASK-081: one image holding every frame in a grid, plus its JSON description.
+public sealed record SpriteSheetResult(
+    string ImagePath,
+    string DataPath,
+    int FrameCount,
+    int FrameWidth,
+    int FrameHeight,
+    int Columns,
+    int Rows,
     int Width,
     int Height);
 

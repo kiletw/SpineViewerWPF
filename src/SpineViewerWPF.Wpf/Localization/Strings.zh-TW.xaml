@@ -136,7 +136,7 @@
     <sys:String x:Key="Text.ThemeLight">淺色</sys:String>
     <sys:String x:Key="Text.ExportSettings">匯出</sys:String>
     <sys:String x:Key="Text.ExportFormat">格式</sys:String>
-    <sys:String x:Key="Text.ExportFormatHint">GIF、WebP、APNG 與 MP4 會用 FFmpeg 從 PNG 幀編碼。</sys:String>
+    <sys:String x:Key="Text.ExportFormatHint">GIF、WebP、APNG 與 MP4 會用 FFmpeg 從 PNG 幀編碼。精靈圖會輸出一張 PNG 網格圖，以及記錄每幀位置的 .sheet.json。</sys:String>
     <sys:String x:Key="Text.VideoBackground">背景</sys:String>
     <sys:String x:Key="Text.VideoBackgroundHint">MP4 不支援透明，畫面會合成在這個 #RRGGBB 顏色上。</sys:String>
     <sys:String x:Key="Text.Ffmpeg">FFmpeg</sys:String>
@@ -148,6 +148,7 @@
     <sys:String x:Key="Text.ExportGifFilter">GIF 動畫 (*.gif)|*.gif</sys:String>
     <sys:String x:Key="Text.ExportWebPFilter">WebP 動畫 (*.webp)|*.webp</sys:String>
     <sys:String x:Key="Text.ExportApngFilter">PNG 動畫 (*.png)|*.png</sys:String>
+    <sys:String x:Key="Text.ExportSpriteSheetFilter">精靈圖 (*.png)|*.png</sys:String>
     <sys:String x:Key="Text.ExportMp4Filter">MP4 影片 (*.mp4)|*.mp4</sys:String>
     <sys:String x:Key="Text.ExportSize">尺寸</sys:String>
     <sys:String x:Key="Text.ExportSizeHint">「自動適配」依所有幀的動畫內容決定輸出尺寸；「固定尺寸」使用下方的寬高。</sys:String>
@@ -289,6 +290,7 @@
     <sys:String x:Key="Status.ViewportFitted">已符合視窗</sys:String>
     <sys:String x:Key="Status.WorkspaceOpenedInInteraction">已在 1 次操作內開啟工作區</sys:String>
     <sys:String x:Key="Summary.AutoFit">自動適配 · {0:0.##}× · 邊距 {1}px</sys:String>
+    <sys:String x:Key="Summary.SpriteSheet">{0} × {1} · {2} 欄 × {3} 列，每格 {4} × {5}</sys:String>
     <sys:String x:Key="Status.Warning">{0} 個警告</sys:String>
     <sys:String x:Key="Status.Warnings">{0} 個警告</sys:String>
     <sys:String x:Key="Status.Error">{0} 個錯誤</sys:String>
@@ -320,6 +322,7 @@
     <sys:String x:Key="Option.Light">淺色</sys:String>
     <sys:String x:Key="Option.Custom">自訂</sys:String>
     <sys:String x:Key="Option.PNGsequence">PNG 序列</sys:String>
+    <sys:String x:Key="Option.Spritesheet">精靈圖</sys:String>
     <sys:String x:Key="Option.Autofit">自動適配</sys:String>
     <sys:String x:Key="Option.Fixedsize">固定尺寸</sys:String>
     <sys:String x:Key="Option.Current">目前動畫</sys:String>

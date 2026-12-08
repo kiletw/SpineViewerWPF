@@ -921,6 +921,7 @@ try
     await ViewportCameraSmoke.RunAsync(pngService, store, sequenceRequest, root);
     await MixEventsSmoke.RunShellAsync(pngService, store, sequenceRequest, root);
     await LoopRangeSmoke.RunAsync(pngService, store, sequenceRequest, root);
+    await SpriteSheetSmoke.RunAsync(pngService, store, sequenceRequest, root);
     await EncodedExportSmoke.RunShellAsync(pngService, store, pngSkeleton, root);
     await BrowserSmoke.RunAsync(pngService, store, pngSkeleton, pngAtlas, pngTexture, root);
 

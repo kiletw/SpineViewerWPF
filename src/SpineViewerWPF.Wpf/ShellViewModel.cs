@@ -35,6 +35,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     private const double MaxViewportPan = 20000;
     private const int FastStepFrames = 10;
     private const string PngSequenceFormat = "PNG sequence";
+    private const string SpriteSheetFormat = "Sprite sheet";
     private const string CurrentAnimationScope = "Current";
     private const string AllAnimationsScope = "All animations";
     private const string FullRangeMode = "Full";
@@ -832,6 +833,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public string ExportSizeSummary => (IsEncodedExport ? $"{exportFormat} · " : "")
+        + (exportFormat == SpriteSheetFormat ? Localized.Text("Option.Spritesheet", SpriteSheetFormat) + " · " : "")
         + (IsExportAllAnimations ? Localized.Text("Option.Allanimations", "All animations") + " · " : "")
         + (IsExportCustomRange ? $"{exportRangeStart:0.###}–{exportRangeEnd:0.###}s · " : "")
         + (IsExportLoopRange ? $"A-B {PlaybackRange.Start:0.###}–{PlaybackRange.End:0.###}s · " : "")
@@ -841,7 +843,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
 
     // TASK-066: output format and MP4 background are session preferences; the
     // FFmpeg path is a user setting remembered across sessions (ADR-010).
-    public IReadOnlyList<string> ExportFormats { get; } = [PngSequenceFormat, "GIF", "WebP", "APNG", "MP4"];
+    public IReadOnlyList<string> ExportFormats { get; } = [PngSequenceFormat, SpriteSheetFormat, "GIF", "WebP", "APNG", "MP4"];
 
     public string ExportFormat
     {
@@ -1511,7 +1513,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
             || Volatile.Read(ref screenshotInProgress) != 0
             || Interlocked.Exchange(ref exportInProgress, 1) != 0) return;
         var encodeFormat = EncodeFormat(exportFormat);
-        var target = encodeFormat is null ? chooseExportPath() : chooseEncodedExportPath(exportFormat);
+        var spriteSheet = exportFormat == SpriteSheetFormat;
+        var target = encodeFormat is null && !spriteSheet ? chooseExportPath() : chooseEncodedExportPath(exportFormat);
         if (target is null)
         {
             Interlocked.Exchange(ref exportInProgress, 0);
@@ -1521,7 +1524,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         var sceneLayerSnapshot = layers.Length == 1 && IsIdentityPresentation(layers[0])
             ? null
             : layers;
-        _ = ExportSequenceAsync(target, sceneLayerSnapshot, encodeFormat);
+        _ = ExportSequenceAsync(target, sceneLayerSnapshot, encodeFormat, spriteSheet);
     }
 
     // TASK-068: layers chosen in the asset browser use the same path as Add layer;
@@ -2116,7 +2119,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     private async Task ExportSequenceAsync(
         string target,
         IReadOnlyList<SceneLayerDocument>? sceneLayerSnapshot,
-        AnimationEncodeFormat? encodeFormat = null)
+        AnimationEncodeFormat? encodeFormat = null,
+        bool spriteSheet = false)
     {
         var previousState = State;
         var wasPlaying = IsPlaying;
@@ -2176,7 +2180,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 var batch = new AnimationBatchExportRequest(
                     request,
                     batchAnimations,
-                    sceneLayerSnapshot is null || batchLayer is null ? null : sceneLayers.IndexOf(batchLayer));
+                    sceneLayerSnapshot is null || batchLayer is null ? null : sceneLayers.IndexOf(batchLayer),
+                    spriteSheet);
                 var options = encodeFormat is { } batchFormat
                     ? new AnimationEncodeOptions(batchFormat, ResolvedFfmpegPath ?? "", exportVideoBackground)
                     : null;
@@ -2188,6 +2193,16 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                     .Where(item => item.Width > 0 && item.Height > 0)
                     .Select(item => $"{item.Width} × {item.Height}")
                     .Distinct());
+            }
+            else if (spriteSheet)
+            {
+                // The save dialog confirmed the image; its JSON is replaced with it.
+                var sheet = await Task.Run(
+                    () => assetService!.ExportSpriteSheet(request, output, true, cancellation.Token, progress),
+                    cancellation.Token);
+                LastAction = Localized.Format("Status.ExportedFramesTo", "Exported {0} frames to {1}", sheet.FrameCount, Path.GetFileName(sheet.ImagePath));
+                LastExportSize = Localized.Format("Summary.SpriteSheet", "{0} × {1} · {2} columns × {3} rows of {4} × {5}",
+                    sheet.Width, sheet.Height, sheet.Columns, sheet.Rows, sheet.FrameWidth, sheet.FrameHeight);
             }
             else if (encodeFormat is { } format)
             {
