@@ -3,6 +3,7 @@ using System.Text.Json;
 using SpineRuntime.V40;
 using SpineRuntime.V41;
 using SpineViewerWPF.Application;
+using SpineViewerWPF.Core;
 
 return Cli.Run(args);
 
@@ -36,9 +37,9 @@ static class Cli
                 "inspect" => Inspect(service, args[1], Options.Parse(args[2..], ["atlas", "runtime", "format"])),
                 "render" => Render(service, args[1], Options.Parse(
                     args[2..],
-                    ["atlas", "runtime", "animation", "time", "output", "width", "height", "skin", "overwrite", "pma"],
+                    ["atlas", "runtime", "animation", "time", "output", "width", "height", "overwrite", "pma"],
                     ["overwrite", "pma"],
-                    ["skin"])),
+                    ["skin", "track"])),
                 _ => throw new ArgumentException(Usage)
             };
         }
@@ -90,7 +91,8 @@ static class Cli
             options.Require("output"),
             options.Has("overwrite"),
             options.Has("pma"),
-            options.GetAll("skin"));
+            options.GetAll("skin"),
+            extraTracks: options.GetAll("track").Select(name => new AnimationTrackDocument(name)).ToArray());
 
         Console.WriteLine(JsonSerializer.Serialize(new
         {
@@ -117,7 +119,7 @@ static class Cli
           spineviewerwpf inspect <skeleton> [--atlas <path>] [--runtime <line>] [--format json]
           spineviewerwpf render <skeleton> --animation <name> --time <seconds> --output <png>
               [--atlas <path>] [--runtime <line>] [--width <pixels>] [--height <pixels>]
-              [--skin <name>]... [--overwrite] [--pma]
+              [--skin <name>]... [--track <animation>]... [--overwrite] [--pma]
         """;
 }
 
@@ -139,13 +141,13 @@ sealed class Options(Dictionary<string, string?> values, IReadOnlyDictionary<str
                 throw new ArgumentException($"Unexpected argument: {args[i]}");
 
             var name = args[i][2..];
-            if (!allowed.Contains(name, StringComparer.Ordinal))
-                throw new ArgumentException($"Unknown option: --{name}");
             if (repeated.TryGetValue(name, out var all))
             {
                 all.Add(i + 1 < args.Length ? args[++i] : throw new ArgumentException($"--{name} requires a value."));
                 continue;
             }
+            if (!allowed.Contains(name, StringComparer.Ordinal))
+                throw new ArgumentException($"Unknown option: --{name}");
             if (!values.TryAdd(name, flagSet.Contains(name) ? null : i + 1 < args.Length ? args[++i] : null))
                 throw new ArgumentException($"Duplicate option: --{name}");
             if (!flagSet.Contains(name) && values[name] is null)

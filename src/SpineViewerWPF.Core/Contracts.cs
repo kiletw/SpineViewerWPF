@@ -15,6 +15,13 @@ public sealed record AnimationEventKey(float TimeSeconds, string Name, int Int, 
 // FromAnimation, is ignored.
 public sealed record AnimationMix(string FromAnimation, float FromTimeSeconds, float DurationSeconds, float ElapsedSeconds);
 
+// TASK-084: an animation played over the layer's main animation (track 0) with a
+// weight from 0 through 1. Extra tracks apply in list order, so a later track wins
+// where two key the same property. All tracks start together at time 0; with extra
+// tracks, an animation shorter than the request time loops. They are ignored for
+// setup pose (an empty main animation).
+public sealed record AnimationTrackDocument(string Animation, double Alpha = 1);
+
 public sealed record SlotDescriptor(
     string Name,
     string? SetupAttachment,
@@ -35,7 +42,16 @@ public sealed record InspectResult(
     IReadOnlyList<AnimationDescriptor> Animations,
     IReadOnlyList<string> Skins,
     IReadOnlyList<Diagnostic> Diagnostics,
-    IReadOnlyList<SlotDescriptor>? Slots = null);
+    IReadOnlyList<SlotDescriptor>? Slots = null)
+{
+    // TASK-084: the length of a layer's timeline, which is its longest track.
+    public float DurationOf(string animation, IReadOnlyList<AnimationTrackDocument>? extraTracks = null)
+    {
+        if (string.IsNullOrEmpty(animation)) return 0;
+        var names = (extraTracks ?? []).Select(track => track.Animation).Append(animation).ToHashSet(StringComparer.Ordinal);
+        return Animations.Where(item => names.Contains(item.Name)).Select(item => item.DurationSeconds).DefaultIfEmpty(0).Max();
+    }
+}
 
 // Render and scene-layer Animation values use an empty string for setup pose.
 // Named animations must exist; null is reserved for the Shell/project selection.
@@ -52,7 +68,8 @@ public sealed record RenderRequest(
     IReadOnlyList<string> Skins,
     float TrackAlpha = 1,
     IReadOnlyList<SlotDisplayDocument>? Slots = null,
-    int PhysicsWarmupLoops = 0);
+    int PhysicsWarmupLoops = 0,
+    IReadOnlyList<AnimationTrackDocument>? ExtraTracks = null);
 
 // Fixed framing for one rendered frame: the skeleton-space point drawn at the
 // frame center and the output pixels per skeleton unit. Null keeps the renderer's
@@ -74,7 +91,8 @@ public sealed record FrameRenderRequest(
     IReadOnlyList<SlotDisplayDocument>? Slots = null,
     RenderCamera? Camera = null,
     int PhysicsWarmupLoops = 0,
-    AnimationMix? Mix = null);
+    AnimationMix? Mix = null,
+    IReadOnlyList<AnimationTrackDocument>? ExtraTracks = null);
 
 public sealed record RenderedFrame(int Width, int Height, byte[] Bgra32);
 
@@ -122,7 +140,8 @@ public sealed record PreviewSceneRequest(
     float TrackAlpha = 1,
     IReadOnlyList<SlotDisplayDocument>? Slots = null,
     int PhysicsWarmupLoops = 0,
-    AnimationMix? Mix = null);
+    AnimationMix? Mix = null,
+    IReadOnlyList<AnimationTrackDocument>? ExtraTracks = null);
 
 public sealed record SceneLayerRenderRequest(
     string SkeletonPath,
@@ -135,7 +154,8 @@ public sealed record SceneLayerRenderRequest(
     bool Pma,
     IReadOnlyList<string> Skins,
     float TrackAlpha = 1,
-    IReadOnlyList<SlotDisplayDocument>? Slots = null);
+    IReadOnlyList<SlotDisplayDocument>? Slots = null,
+    IReadOnlyList<AnimationTrackDocument>? ExtraTracks = null);
 
 public sealed record SceneLayerOpenResult(
     InspectResult Inspection,
@@ -168,7 +188,8 @@ public sealed record SceneLayerDocument(
     bool? Pma = null,
     IReadOnlyList<SlotDisplayDocument>? Slots = null,
     // TASK-083: skins merged over SelectedSkin in order; a later skin wins.
-    IReadOnlyList<string>? ExtraSkins = null)
+    IReadOnlyList<string>? ExtraSkins = null,
+    IReadOnlyList<AnimationTrackDocument>? ExtraTracks = null)
 {
     // Every skin of the layer in merge order, without blanks and repeats.
     public IReadOnlyList<string> AllSkins() =>
@@ -197,7 +218,8 @@ public sealed record AnimationExportRequest(
     IReadOnlyList<SceneLayerDocument>? SceneLayers = null,
     ExportFraming? Framing = null,
     float StartSeconds = 0,
-    int PhysicsWarmupLoops = 0);
+    int PhysicsWarmupLoops = 0,
+    IReadOnlyList<AnimationTrackDocument>? ExtraTracks = null);
 
 // TASK-072: one export per animation. The animation varies on the single-layer
 // request, or on SceneLayers[SceneLayerIndex] when the template is a scene; each

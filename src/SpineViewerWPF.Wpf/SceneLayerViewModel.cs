@@ -27,12 +27,16 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly Action? changed;
     private readonly Action? changing;
+    private readonly InspectResult inspection;
     private readonly IReadOnlyDictionary<string, double> animationDurations;
     private readonly IReadOnlyDictionary<string, IReadOnlyList<AnimationEventKey>> animationEvents;
     private string animation;
     // TASK-083: the main skin first, then extra skins in merge order. Replaced as a
     // whole because render tasks read it off the UI thread.
     private string[] appliedSkins;
+    // TASK-084: tracks 1 and up. Replaced as a whole, like appliedSkins.
+    private AnimationTrackDocument[] extraTracks;
+    private (string Animation, AnimationTrackDocument[] Tracks, IReadOnlyList<AnimationEventKey> Events)? trackEvents;
     private string skinFilter = "";
     private IReadOnlyList<SkinOptionViewModel>? filteredSkinOptions;
     private RenderedFrame? previewFrame;
@@ -62,8 +66,10 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
         int zIndex,
         Action? changed = null,
         Action? changing = null,
-        IEnumerable<string>? extraSkins = null)
+        IEnumerable<string>? extraSkins = null,
+        IReadOnlyList<AnimationTrackDocument>? extraTracks = null)
     {
+        this.inspection = inspection;
         SkeletonPath = inspection.Asset.SkeletonPath;
         AtlasPath = inspection.Asset.AtlasPath;
         RuntimeOverride = inspection.Runtime.SelectedLine;
@@ -76,6 +82,8 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
             StringComparer.Ordinal);
         this.animation = animation;
         appliedSkins = CombineSkins(selectedSkin, extraSkins);
+        this.extraTracks = ResolveTracks(inspection, extraTracks);
+        SyncTrackRows();
         SkinOptions = Skins.Select(name => new SkinOptionViewModel(this, name)).ToArray();
         this.previewFrame = previewFrame;
         RenderSession = renderSession;
@@ -183,11 +191,92 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
-    public double Duration => animationDurations.TryGetValue(Animation, out var duration) ? duration : 0;
+    // TASK-084: animations played over Animation, in track order.
+    public IReadOnlyList<AnimationTrackDocument> ExtraTracks => extraTracks;
+    public ObservableCollection<AnimationTrackViewModel> ExtraTrackRows { get; } = [];
+    public bool CanAddTrack => Animation != "" && extraTracks.Length < AssetService.MaxExtraTracks;
 
-    // TASK-074: Spine event keys of the current animation, in time order.
-    public IReadOnlyList<AnimationEventKey> AnimationEvents =>
-        animationEvents.TryGetValue(Animation, out var events) ? events : [];
+    // A new track starts with the first animation that is not playing yet.
+    internal void AddExtraTrack()
+    {
+        if (!CanAddTrack) return;
+        var name = Animations.FirstOrDefault(item => item != Animation && extraTracks.All(track => track.Animation != item)) ?? Animation;
+        EditTracks([.. extraTracks, new AnimationTrackDocument(name)]);
+    }
+
+    internal void SetExtraTrack(int index, AnimationTrackDocument track)
+    {
+        if (index >= extraTracks.Length || extraTracks[index] == track || !animationDurations.ContainsKey(track.Animation)) return;
+        EditTracks(extraTracks.Select((item, position) => position == index ? track : item).ToArray());
+    }
+
+    internal void RemoveExtraTrack(int index)
+    {
+        if (index < extraTracks.Length) EditTracks(extraTracks.Where((_, position) => position != index).ToArray());
+    }
+
+    private void EditTracks(AnimationTrackDocument[] tracks)
+    {
+        changing?.Invoke();
+        SetTracks(tracks);
+        changed?.Invoke();
+    }
+
+    private void SetTracks(IReadOnlyList<AnimationTrackDocument>? tracks)
+    {
+        extraTracks = ResolveTracks(inspection, tracks);
+        SyncTrackRows();
+        Changed(nameof(ExtraTracks));
+        Changed(nameof(CanAddTrack));
+        Changed(nameof(Duration));
+        Changed(nameof(AnimationEvents));
+    }
+
+    // Rows stay in place so editing one does not lose focus.
+    private void SyncTrackRows()
+    {
+        while (ExtraTrackRows.Count > extraTracks.Length) ExtraTrackRows.RemoveAt(ExtraTrackRows.Count - 1);
+        while (ExtraTrackRows.Count < extraTracks.Length) ExtraTrackRows.Add(new AnimationTrackViewModel(this, ExtraTrackRows.Count));
+        foreach (var row in ExtraTrackRows) row.Refresh();
+    }
+
+    // Tracks whose animation the asset does not have are dropped, like extra skins.
+    internal static AnimationTrackDocument[] ResolveTracks(InspectResult inspection, IReadOnlyList<AnimationTrackDocument>? tracks) =>
+        (tracks ?? [])
+            .Where(track => inspection.Animations.Any(item => item.Name == track.Animation))
+            .Take(AssetService.MaxExtraTracks)
+            .ToArray();
+
+    // The longest track; shorter ones loop under or over it.
+    public double Duration => extraTracks.Length == 0 ? DurationOf(Animation) : inspection.DurationOf(Animation, extraTracks);
+
+    // TASK-074: Spine event keys of the current animation, in time order. With extra
+    // tracks, the keys of every track, repeated where a shorter one loops.
+    public IReadOnlyList<AnimationEventKey> AnimationEvents
+    {
+        get
+        {
+            if (extraTracks.Length == 0 || Animation == "") return EventsOf(Animation);
+            if (trackEvents is { } cached && cached.Animation == Animation && ReferenceEquals(cached.Tracks, extraTracks)) return cached.Events;
+            var end = Duration;
+            var events = extraTracks.Select(track => track.Animation).Prepend(Animation).Distinct(StringComparer.Ordinal)
+                .SelectMany(name => EventsOf(name).SelectMany(key => Repeat(key, DurationOf(name), end)))
+                .OrderBy(key => key.TimeSeconds)
+                .ToArray();
+            trackEvents = (Animation, extraTracks, events);
+            return events;
+        }
+    }
+
+    private IReadOnlyList<AnimationEventKey> EventsOf(string name) => animationEvents.TryGetValue(name, out var events) ? events : [];
+
+    private static IEnumerable<AnimationEventKey> Repeat(AnimationEventKey key, double length, double end)
+    {
+        yield return key;
+        if (length <= 0) yield break;
+        for (var loop = 1; key.TimeSeconds + loop * length < end; loop++)
+            yield return key with { TimeSeconds = (float)(key.TimeSeconds + loop * length) };
+    }
 
     // TASK-074: the animation shown before the last Animation change, until the
     // Shell consumes it to start a mix.
@@ -326,6 +415,7 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
         // TASK-083: Undo and Redo restore the animation and skins too.
         if (document.Animation == "" || animationDurations.ContainsKey(document.Animation)) animation = document.Animation;
         SetSkins(Skins.Contains(document.SelectedSkin, StringComparer.Ordinal) ? document.SelectedSkin : SelectedSkin, document.ExtraSkins);
+        SetTracks(document.ExtraTracks);
         modelX = document.ModelX;
         modelY = document.ModelY;
         modelScale = document.ModelScale;
@@ -373,6 +463,7 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
         {
             if (Animations.Contains(source.Animation, StringComparer.Ordinal)) animation = source.Animation;
             SetSkins(Skins.Contains(source.SelectedSkin, StringComparer.Ordinal) ? source.SelectedSkin : SelectedSkin, source.ExtraSkins);
+            SetTracks(source.ExtraTracks);
         }
 
         if (scope is LayerParameterScope.All or LayerParameterScope.Appearance or LayerParameterScope.Slots)
@@ -484,7 +575,8 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
         TrackAlpha,
         Pma,
         Slots.Select(slot => new SlotDisplayDocument(slot.Name, slot.IsVisible, slot.Opacity, slot.AttachmentName)).ToArray(),
-        HasExtraSkins ? ExtraSkins : null);
+        HasExtraSkins ? ExtraSkins : null,
+        extraTracks.Length > 0 ? extraTracks : null);
 
     private void AddSlot(SlotDescriptor descriptor)
     {

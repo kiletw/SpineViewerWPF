@@ -92,6 +92,11 @@
     <sys:String x:Key="Text.Slots">插槽</sys:String>
     <sys:String x:Key="Text.Skin">皮膚</sys:String>
     <sys:String x:Key="Text.CombineSkins">組合皮膚</sys:String>
+    <sys:String x:Key="Text.ExtraTracks">額外軌道</sys:String>
+    <sys:String x:Key="Text.ExtraTracksHint">在選取的動畫上疊加其他動畫，例如一邊走路一邊揮手。兩條軌道動到同一部位時，後面的軌道優先。時間軸以最長的軌道為準，較短的會循環。</sys:String>
+    <sys:String x:Key="Text.AddTrack">新增軌道</sys:String>
+    <sys:String x:Key="Text.RemoveTrack">移除這條軌道</sys:String>
+    <sys:String x:Key="Text.ExtraTrackAlpha">軌道強度（0 到 1）</sys:String>
     <sys:String x:Key="Text.CombineSkinsHint">同時顯示多個皮膚。兩個皮膚用到同一個插槽時，以最後勾選的為準。</sys:String>
     <sys:String x:Key="Text.ClearExtraSkins">清除</sys:String>
     <sys:String x:Key="Text.FilterSkins">篩選皮膚</sys:String>

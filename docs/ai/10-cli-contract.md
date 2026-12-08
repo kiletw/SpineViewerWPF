@@ -29,6 +29,11 @@ TASK-083 lets `render` repeat `--skin <name>`. The skins are merged in the given
 order; a later one wins where two fill the same slot placeholder. An unknown
 skin exits with code 2.
 
+TASK-084 lets `render` repeat `--track <animation>` to play more animations at
+full strength over `--animation`, in the given order. With tracks, an animation
+shorter than `--time` loops. An unknown track animation exits with code 6, like
+an unknown `--animation`.
+
 ## Output Rules
 
 - `stdout`: result data only

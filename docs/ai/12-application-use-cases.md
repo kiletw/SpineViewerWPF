@@ -43,7 +43,7 @@ remains independent from deterministic export FPS and Viewer project state.
 
 ### `RenderFrame`
 
-Renders a deterministic frame from explicit dimensions, time, Track 0 Alpha, and PMA settings. `RenderScene` applies the same contract to a bounded list of independent scene layers, each with its own animation, skins, Track 0 Alpha, and PMA selection. Several skins are merged in order, the last one winning where two fill the same slot placeholder (TASK-083).
+Renders a deterministic frame from explicit dimensions, time, Track 0 Alpha, and PMA settings. `RenderScene` applies the same contract to a bounded list of independent scene layers, each with its own animation, skins, Track 0 Alpha, and PMA selection. Several skins are merged in order, the last one winning where two fill the same slot placeholder (TASK-083). Up to seven extra tracks (`AnimationTrackDocument`: animation, strength 0 through 1) play over the main animation in order; all start at time 0, the timeline is the longest track (`InspectResult.DurationOf`), and shorter ones loop. Without extra tracks an animation holds its end pose as before (TASK-084).
 
 ### `ComposeSceneFrame`
 
@@ -75,7 +75,7 @@ TASK-081: `AssetService.ExportSpriteSheet` renders the same frames as `ExportAni
 
 ### `LoadViewerProject`, `SaveViewerProject`
 
-Loads and saves project-owned viewer settings through a versioned `*.spineviewer.json` sidecar. Schema version 1 stores source references, selected animation and skin, model transform, playback settings, background mode (Checkerboard, Dark, Light, or Custom with a required `#RRGGBB` background color, TASK-075), optional per-layer Track 0 Alpha/PMA fields, optional per-layer `extraSkins` merged over the selected skin (TASK-083), and slot visibility/opacity plus optional named attachment settings. Missing per-layer Alpha falls back to the prior top-level primary-layer value; a missing attachment setting retains animation/setup behavior. It never writes Spine JSON, binary, atlas, or texture sources.
+Loads and saves project-owned viewer settings through a versioned `*.spineviewer.json` sidecar. Schema version 1 stores source references, selected animation and skin, model transform, playback settings, background mode (Checkerboard, Dark, Light, or Custom with a required `#RRGGBB` background color, TASK-075), optional per-layer Track 0 Alpha/PMA fields, optional per-layer `extraSkins` merged over the selected skin (TASK-083), optional per-layer `extraTracks` (TASK-084), and slot visibility/opacity plus optional named attachment settings. Missing per-layer Alpha falls back to the prior top-level primary-layer value; a missing attachment setting retains animation/setup behavior. It never writes Spine JSON, binary, atlas, or texture sources.
 
 ## Error Model
 

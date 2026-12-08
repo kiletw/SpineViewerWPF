@@ -93,7 +93,7 @@ static class ViewportCameraSmoke
         shell.IsPlaying = false;
         shell.PanViewport(40, 0);
         await Until(() => shell.PreviewFrame is { } frame && CentroidX(frame) > frame.Width / 2d + 20, "The CPU preview ignored viewport pan.");
-        await Task.Delay(100);
+        await Until(() => shell.IsPreviewIdle, "The panned preview did not settle.");
         var preview = shell.PreviewFrame!;
         shell.ScreenshotCommand.Execute(null);
         await Until(() => shell.LastAction == "Captured capture.png", "Screenshot did not finish.");
@@ -115,7 +115,7 @@ static class ViewportCameraSmoke
         // TASK-079: debug geometry is off by default, remembered, refreshed by the
         // CPU preview while on, and never part of Screenshot.
         Check(!shell.ShowBones && !shell.ShowBounds, "Debug geometry defaults were wrong.");
-        await Task.Delay(200);
+        await Until(() => shell.IsPreviewIdle, "The paused preview did not settle.");
         var plainPreview = shell.PreviewFrame!;
         var shellLayer = shell.SceneLayers.Single();
         var before = shellLayer.PreviewScene;
@@ -123,12 +123,12 @@ static class ViewportCameraSmoke
         await Until(() => shellLayer.PreviewScene is { Bones.Count: > 0 } scene && !ReferenceEquals(scene, before),
             "The CPU preview did not publish bones while Show Bones was on.");
         shell.ShowBounds = true;
-        await Task.Delay(200);
+        await Until(() => shell.IsPreviewIdle, "The preview with debug geometry did not settle.");
         File.Delete(capture);
+        shell.LastAction = "";
         var debugPreview = shell.PreviewFrame!;
         shell.ScreenshotCommand.Execute(null);
-        await Until(() => File.Exists(capture), "Screenshot with debug geometry did not finish.");
-        await Task.Delay(100);
+        await Until(() => shell.LastAction == "Captured capture.png", "Screenshot with debug geometry did not finish.");
         Check(Read(capture).Bgra32.SequenceEqual(debugPreview.Bgra32) && debugPreview.Bgra32.SequenceEqual(plainPreview.Bgra32),
             "Debug geometry changed the CPU viewport or Screenshot.");
         var debugSettings = UserSettingsStore.Load(Path.Combine(root, "settings.json"));

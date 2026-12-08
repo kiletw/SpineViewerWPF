@@ -91,6 +91,11 @@
     <sys:String x:Key="Text.Slots">Slots</sys:String>
     <sys:String x:Key="Text.Skin">Skin</sys:String>
     <sys:String x:Key="Text.CombineSkins">Combine skins</sys:String>
+    <sys:String x:Key="Text.ExtraTracks">Extra tracks</sys:String>
+    <sys:String x:Key="Text.ExtraTracksHint">Play more animations over the selected one, for example waving while walking. Later tracks win where two move the same part. The timeline is as long as the longest track; shorter ones loop.</sys:String>
+    <sys:String x:Key="Text.AddTrack">Add a track</sys:String>
+    <sys:String x:Key="Text.RemoveTrack">Remove this track</sys:String>
+    <sys:String x:Key="Text.ExtraTrackAlpha">Track strength (0 to 1)</sys:String>
     <sys:String x:Key="Text.CombineSkinsHint">Show more skins together with this one. Where two skins fill the same slot, the one checked last wins.</sys:String>
     <sys:String x:Key="Text.ClearExtraSkins">Clear</sys:String>
     <sys:String x:Key="Text.FilterSkins">Filter skins</sys:String>

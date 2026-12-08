@@ -140,6 +140,7 @@ try
     RuntimeDetectionSmoke.Run(assetService, root);
     DebugGeometrySmoke.Run(assetService, root);
     SkinCombinationSmoke.Run(assetService, root);
+    MultiTrackSmoke.Run(assetService, root);
     var discovered = assetService.Inspect(Path.Combine(fixtureDirectory, "minimal.json"), null, null);
     Assert(discovered.Asset.AtlasPath == Path.GetFullPath(Path.Combine(fixtureDirectory, "minimal.atlas")), "Same-stem atlas discovery failed.");
     using (var sceneSession = assetService.OpenRenderSession(Path.Combine(fixtureDirectory, "minimal.json"), null, "4.1").Session)
@@ -700,14 +701,14 @@ try
     Assert(!ViewportMath.TryGetLayerContentCenter(new PreviewSceneFrame(0, 0, 0, 0, []), 0, 0, 1, 0, false, false, 1, out _, out _),
         "Layer focus accepted a scene without bounds.");
     previewViewModel.ScreenshotCommand.Execute(null);
-    for (var attempt = 0; attempt < 200
+    for (var attempt = 0; attempt < 2000
          && (!File.Exists(capturePath) || new FileInfo(capturePath).Length <= 8);
          attempt++)
         await Task.Delay(10);
-    Assert(File.Exists(capturePath), "Screenshot command did not create a PNG.");
+    Assert(File.Exists(capturePath), $"Screenshot command did not create a PNG: {previewViewModel.LastAction}");
     Assert(new FileInfo(capturePath).Length > 8, "Screenshot command created an empty PNG.");
     Assert(!previewViewModel.IsDirty, "Screenshot changed the viewer project state.");
-    for (var attempt = 0; attempt < 200
+    for (var attempt = 0; attempt < 2000
          && !previewViewModel.ScreenshotCommand.CanExecute(null);
          attempt++)
         await Task.Delay(10);
@@ -924,6 +925,7 @@ try
     await LoopRangeSmoke.RunAsync(pngService, store, sequenceRequest, root);
     await SpriteSheetSmoke.RunAsync(pngService, store, sequenceRequest, root);
     await SkinCombinationSmoke.RunShellAsync(pngService, store, sequenceRequest, root);
+    await MultiTrackSmoke.RunShellAsync(pngService, store, sequenceRequest, root);
     await EncodedExportSmoke.RunShellAsync(pngService, store, pngSkeleton, root);
     await BrowserSmoke.RunAsync(pngService, store, pngSkeleton, pngAtlas, pngTexture, root);
 

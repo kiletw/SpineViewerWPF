@@ -1778,6 +1778,7 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <DockPanel Grid.Row="0" Margin="0,0,0,8" AutomationProperties.AutomationId="Main.Scene.LayerSkin">
                                     <TextBlock Text="{DynamicResource Text.Skin}" Style="{StaticResource PropertyLabel}" Width="44" />
@@ -1909,7 +1910,48 @@
                                     </Border.Style>
                                     <ListBox Margin="0,0,0,10" ItemsSource="{Binding FilteredAnimations}" SelectedItem="{Binding SelectedSceneLayer.Animation, Mode=TwoWay}" AutomationProperties.AutomationId="Main.Asset.AnimationList" />
                                 </Border>
-                                <Border Grid.Row="3"
+                                <StackPanel Grid.Row="3" Margin="0,0,0,8">
+                                    <DockPanel ToolTip="{DynamicResource Text.ExtraTracksHint}">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource ButtonBase}"
+                                                MinWidth="34" MinHeight="26" Padding="6,2"
+                                                Content="+"
+                                                IsEnabled="{Binding SelectedSceneLayer.CanAddTrack, FallbackValue=False}"
+                                                Command="{Binding AddTrackCommand}"
+                                                AutomationProperties.Name="{DynamicResource Text.AddTrack}"
+                                                AutomationProperties.AutomationId="Main.Asset.AddTrack" />
+                                        <TextBlock Text="{DynamicResource Text.ExtraTracks}" Style="{StaticResource PropertyLabel}" />
+                                    </DockPanel>
+                                    <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding SelectedSceneLayer.ExtraTrackRows}"
+                                                      Focusable="False"
+                                                      AutomationProperties.Name="{DynamicResource Text.ExtraTracks}"
+                                                      AutomationProperties.AutomationId="Main.Asset.ExtraTracks">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,4,0,0">
+                                                        <TextBlock Text="{Binding Number}" Style="{StaticResource PropertyLabel}" Width="16" />
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}"
+                                                                Content="×"
+                                                                Command="{Binding RemoveCommand}"
+                                                                ToolTip="{DynamicResource Text.RemoveTrack}"
+                                                                AutomationProperties.Name="{DynamicResource Text.RemoveTrack}"
+                                                                AutomationProperties.AutomationId="Main.Asset.RemoveTrack" />
+                                                        <TextBox DockPanel.Dock="Right" Style="{StaticResource NumericTextBox}" Width="48" Margin="4,0,2,0"
+                                                                 Text="{Binding Alpha, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:0.##}, ValidatesOnExceptions=True}"
+                                                                 ToolTip="{DynamicResource Text.ExtraTrackAlpha}"
+                                                                 AutomationProperties.Name="{DynamicResource Text.ExtraTrackAlpha}"
+                                                                 AutomationProperties.AutomationId="Main.Asset.TrackAlpha" />
+                                                        <ComboBox ItemsSource="{Binding Animations}"
+                                                                  SelectedItem="{Binding Animation, Mode=TwoWay}"
+                                                                  AutomationProperties.Name="{DynamicResource Text.Animation}"
+                                                                  AutomationProperties.AutomationId="Main.Asset.TrackAnimation" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </StackPanel>
+                                <Border Grid.Row="4"
                                         Background="{DynamicResource PanelRaisedBrush}"
                                         BorderBrush="{DynamicResource BorderBrush}"
                                         BorderThickness="1"

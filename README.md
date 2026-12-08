@@ -15,7 +15,7 @@ multiple historical Runtime versions.
   output, and PNG sequence export.
 - Opens JSON or binary skeletons by dialog or drag-and-drop, discovers atlas
   dependencies, and allows manual atlas recovery.
-- Provides animation selection, single or combined skins, playback and preview FPS controls,
+- Provides animation selection with extra tracks, single or combined skins, playback and preview FPS controls,
   pan/zoom/fit, multiple scene layers, Dark/Light themes, and renderer metrics.
 - Shows setup pose for assets without animations; skins, layers, sidecar save,
   screenshots, and one-frame static export remain available.

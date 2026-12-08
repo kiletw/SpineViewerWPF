@@ -120,7 +120,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     private int exportTotalFrames;
     private int sceneLayerOperationInProgress;
     private int loadGeneration;
-    private readonly Dictionary<string, (string Animation, IReadOnlyList<string> Skins)> assetSelections = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, AssetSelection> assetSelections = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? exportCancellation;
     private bool disposed;
     private bool sceneDirty;
@@ -295,6 +295,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         HideFilteredSlotsCommand = new RelayCommand(() => ApplySlotBatch(SlotBatchAction.Hide), () => HasSelectedSceneLayer);
         ClearFilteredSlotAttachmentsCommand = new RelayCommand(() => ApplySlotBatch(SlotBatchAction.ClearAttachments), () => HasSelectedSceneLayer);
         ClearExtraSkinsCommand = new RelayCommand(() => selectedSceneLayer?.ClearExtraSkins());
+        AddTrackCommand = new RelayCommand(() => selectedSceneLayer?.AddExtraTrack());
         PasteLayerParametersCommand = new RelayCommand(PasteLayerParameters, () => HasSelectedSceneLayer && layerParameterClipboard is not null);
         ScreenshotCommand = new RelayCommand(
             CaptureScreenshot,
@@ -391,6 +392,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     public ICommand CopyAppearanceParametersCommand { get; }
     public ICommand CopySlotParametersCommand { get; }
     public ICommand ClearExtraSkinsCommand { get; }
+    public ICommand AddTrackCommand { get; }
     public ICommand PasteLayerParametersCommand { get; }
     public ICommand ShowFilteredSlotsCommand { get; }
     public ICommand HideFilteredSlotsCommand { get; }
@@ -1476,7 +1478,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                             snapshot.CancellationToken,
                             (float)(document.TrackAlpha ?? 1),
                             slots: document.Slots,
-                            camera: layer.Placement.Camera);
+                            camera: layer.Placement.Camera,
+                            extraTracks: document.ExtraTracks);
                         return new SceneFrameLayer(frame, layer.Placement.Layer);
                     }).ToArray();
                 var source = rendered.Length == 1 && IsIdentityPresentation(rendered[0].Layer)
@@ -1848,8 +1851,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 : opened.Inspection.Animations.FirstOrDefault()?.Name
                     ?? "";
             var skins = ResolveSkins(opened.Inspection, document.AllSkins());
-            var duration = opened.Inspection.Animations.FirstOrDefault(item => item.Name == animation)?.DurationSeconds ?? 0;
-            var normalized = document with { Animation = animation, SelectedSkin = skins[0], ExtraSkins = skins.Skip(1).ToArray(), ZIndex = zIndex };
+            var tracks = SceneLayerViewModel.ResolveTracks(opened.Inspection, document.ExtraTracks);
+            var duration = opened.Inspection.DurationOf(animation, tracks);
+            var normalized = document with { Animation = animation, SelectedSkin = skins[0], ExtraSkins = skins.Skip(1).ToArray(), ExtraTracks = tracks, ZIndex = zIndex };
             var frame = session.RenderFrame(
                 animation,
                 duration / 2,
@@ -1858,7 +1862,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 normalized.Pma ?? false,
                 skins,
                 trackAlpha: (float)(normalized.TrackAlpha ?? 1),
-                slots: normalized.Slots);
+                slots: normalized.Slots,
+                extraTracks: tracks);
             var layer = new SceneLayerViewModel(opened.Inspection, animation, skins[0], frame, session, zIndex, SceneLayerChanged, SceneLayerChanging);
             layer.ApplyDocument(normalized);
             return layer;
@@ -1972,7 +1977,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private SceneLayerViewModel InspectAndRenderLayer(string path, (string? Animation, IReadOnlyList<string>? Skins) remembered)
+    private SceneLayerViewModel InspectAndRenderLayer(string path, AssetSelection? remembered)
     {
         AssetRenderSession? session = null;
         try
@@ -1981,14 +1986,14 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
             session = opened.Session;
             var result = opened.Inspection;
             var selection = ResolveSelection(result, remembered);
-            var animation = result.Animations.FirstOrDefault(item => item.Name == selection.Animation);
             var frame = session.RenderFrame(
                 selection.Animation,
-                (animation?.DurationSeconds ?? 0) / 2,
+                result.DurationOf(selection.Animation, selection.Tracks) / 2,
                 previewPixelWidth,
                 previewPixelHeight,
                 false,
-                selection.Skins);
+                selection.Skins,
+                extraTracks: selection.Tracks);
             return new SceneLayerViewModel(
                 result,
                 selection.Animation,
@@ -1998,7 +2003,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 sceneLayers.Count,
                 SceneLayerChanged,
                 SceneLayerChanging,
-                selection.Skins.Skip(1));
+                selection.Skins.Skip(1),
+                selection.Tracks);
         }
         catch
         {
@@ -2103,11 +2109,11 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         sceneLayers.FirstOrDefault()?.SetTransform(ModelX, ModelY, ModelScale, ModelRotation, FlipX, FlipY);
     }
 
-    private static (string Animation, IReadOnlyList<string> Skins) ResolveSelection(
-        InspectResult result, (string? Animation, IReadOnlyList<string>? Skins) remembered) => (
-        result.Animations.Any(item => item.Name == remembered.Animation)
-            ? remembered.Animation! : result.Animations.FirstOrDefault()?.Name ?? "",
-        ResolveSkins(result, remembered.Skins ?? []));
+    private static AssetSelection ResolveSelection(InspectResult result, AssetSelection? remembered) => new(
+        result.Animations.Any(item => item.Name == remembered?.Animation)
+            ? remembered!.Animation : result.Animations.FirstOrDefault()?.Name ?? "",
+        ResolveSkins(result, remembered?.Skins ?? []),
+        SceneLayerViewModel.ResolveTracks(result, remembered?.Tracks));
 
     // TASK-083: the wanted skins the asset has, main skin first. A missing main skin
     // falls back to the asset's first skin; missing extra skins are dropped.
@@ -2124,9 +2130,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         // Only live, successfully applied layers participate. Selected layer wins
         // when the same canonical asset path occurs more than once.
         foreach (var layer in sceneLayers)
-            assetSelections[layer.SkeletonPath] = (layer.Animation, layer.AppliedSkins);
+            assetSelections[layer.SkeletonPath] = new(layer.Animation, layer.AppliedSkins, layer.ExtraTracks);
         if (selectedSceneLayer is { } selected && sceneLayers.Contains(selected))
-            assetSelections[selected.SkeletonPath] = (selected.Animation, selected.AppliedSkins);
+            assetSelections[selected.SkeletonPath] = new(selected.Animation, selected.AppliedSkins, selected.ExtraTracks);
     }
 
     private void ClearSceneLayers()
@@ -2190,7 +2196,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 sceneLayerSnapshot,
                 IsExportAutoFit ? new ExportFraming((float)ExportScale, ExportMargin) : null,
                 (float)rangeStart,
-                exportPhysicsWarmupLoops);
+                exportPhysicsWarmupLoops,
+                primaryLayer?.ExtraTracks);
             var progress = new Progress<AnimationExportProgress>(value =>
             {
                 exportCompletedFrames = value.CompletedFrames;
@@ -2307,7 +2314,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         {
             assetSelections.TryGetValue(Path.GetFullPath(path), out var remembered);
             string? atlasOverride = atlasPath;
-            (InspectResult Result, AssetRenderSession? Session, RenderedFrame? Frame, string? RenderError, string Animation, IReadOnlyList<string> Skins) opened;
+            (InspectResult Result, AssetRenderSession? Session, RenderedFrame? Frame, string? RenderError, AssetSelection Selection) opened;
             while (true)
             {
                 try
@@ -2327,7 +2334,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 opened.Session?.Dispose();
                 return;
             }
-            ApplyAsset(opened.Result, opened.Session, opened.Frame, opened.RenderError, opened.Animation, opened.Skins);
+            ApplyAsset(opened.Result, opened.Session, opened.Frame, opened.RenderError, opened.Selection);
             RememberCurrentSelections();
             RecordRecentFile(opened.Result.Asset.SkeletonPath);
         }
@@ -2443,7 +2450,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                         : opened.Inspection.Animations.FirstOrDefault()?.Name
                             ?? "";
                     var skins = ResolveSkins(opened.Inspection, document.AllSkins());
-                    var duration = opened.Inspection.Animations.FirstOrDefault(item => item.Name == animation)?.DurationSeconds ?? 0;
+                    var tracks = SceneLayerViewModel.ResolveTracks(opened.Inspection, document.ExtraTracks);
+                    var duration = opened.Inspection.DurationOf(animation, tracks);
                     var layerTrackAlpha = document.TrackAlpha ?? (documentIndex == 0 ? project.TrackAlpha : 1);
                     var layerPma = document.Pma ?? false;
                     var frame = session.RenderFrame(
@@ -2454,7 +2462,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                         layerPma,
                         skins,
                         trackAlpha: (float)layerTrackAlpha,
-                        slots: document.Slots);
+                        slots: document.Slots,
+                        extraTracks: tracks);
 
                     var layer = new SceneLayerViewModel(
                         opened.Inspection,
@@ -2563,14 +2572,14 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         RefreshCommands();
     }
 
-    private (InspectResult Result, AssetRenderSession? Session, RenderedFrame? Frame, string? RenderError, string Animation, IReadOnlyList<string> Skins) InspectAndRender(
+    private (InspectResult Result, AssetRenderSession? Session, RenderedFrame? Frame, string? RenderError, AssetSelection Selection) InspectAndRender(
         string path,
         string? atlasPathOverride,
-        (string? Animation, IReadOnlyList<string>? Skins) remembered)
+        AssetSelection? remembered)
     {
         var result = assetService!.Inspect(path, atlasPathOverride, null);
         var selection = ResolveSelection(result, remembered);
-        var duration = result.Animations.FirstOrDefault(item => item.Name == selection.Animation)?.DurationSeconds ?? 0;
+        var duration = result.DurationOf(selection.Animation, selection.Tracks);
 
         AssetRenderSession? session = null;
         try
@@ -2585,17 +2594,18 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 previewPixelWidth,
                 previewPixelHeight,
                 false,
-                result.Skins.Count == 0 ? [] : selection.Skins);
-            return (result, session, frame, null, selection.Animation, selection.Skins);
+                result.Skins.Count == 0 ? [] : selection.Skins,
+                extraTracks: selection.Tracks);
+            return (result, session, frame, null, selection);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             session?.Dispose();
-            return (result, null, null, exception.Message, selection.Animation, selection.Skins);
+            return (result, null, null, exception.Message, selection);
         }
     }
 
-    private void ApplyAsset(InspectResult result, AssetRenderSession? session, RenderedFrame? frame, string? renderError, string animation, IReadOnlyList<string> skins)
+    private void ApplyAsset(InspectResult result, AssetRenderSession? session, RenderedFrame? frame, string? renderError, AssetSelection selection)
     {
         ClearSceneLayers();
         isPrototypePreview = false;
@@ -2608,8 +2618,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         SetDiagnostics(renderError is null
             ? result.Diagnostics
             : [.. result.Diagnostics, new Diagnostic("error", "RENDER_FAILED", renderError, result.Asset.SkeletonPath)]);
-        selectedAnimation = animation.Length == 0 ? null : animation;
-        selectedSkin = skins[0];
+        selectedAnimation = selection.Animation.Length == 0 ? null : selection.Animation;
+        selectedSkin = selection.Skins[0];
         if (renderError is null && session is not null && frame is not null)
         {
             var layer = new SceneLayerViewModel(
@@ -2621,7 +2631,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 0,
                 SceneLayerChanged,
                 SceneLayerChanging,
-                skins.Skip(1));
+                selection.Skins.Skip(1),
+                selection.Tracks);
             sceneLayers.Add(layer);
             selectedSceneLayer = layer;
             Changed(nameof(SceneLayers));
@@ -2776,7 +2787,10 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
             layerMixes.Remove(layer);
             return;
         }
-        layerMixes[layer] = new LayerMix(from, (float)Math.Clamp(fromTime, 0, layer.DurationOf(from)));
+        // With extra tracks the timeline can be longer than the animation, which loops.
+        var length = layer.DurationOf(from);
+        if (layer.ExtraTracks.Count > 0 && length > 0 && fromTime > length) fromTime %= length;
+        layerMixes[layer] = new LayerMix(from, (float)Math.Clamp(fromTime, 0, length));
     }
 
     internal AnimationMix? MixFor(SceneLayerViewModel layer) =>
@@ -2858,6 +2872,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
             playbackTimer.Stop();
     }
 
+    // No render is running or queued and the automatic Fit is done (for tests).
+    internal bool IsPreviewIdle => previewRenderInProgress == 0 && previewRenderPending == 0 && !fitPending;
+
     private void QueuePreviewRender()
     {
         if (disposed || assetService is null || !HasRenderedPreview || !Definition.CanPlay) return;
@@ -2890,7 +2907,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                     skins,
                     playbackCancellation.Token,
                     (float)layer.TrackAlpha,
-                    layer.SlotDisplaySettings),
+                    layer.SlotDisplaySettings,
+                    extraTracks: layer.ExtraTracks),
                 playbackCancellation.Token);
             if (disposed || !sceneLayers.Contains(layer)) return;
             // A load for skins that changed meanwhile must not replace a newer scene.
@@ -2936,7 +2954,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                             playbackCancellation.Token,
                             (float)layer.TrackAlpha,
                             layer.SlotDisplaySettings,
-                            mix: mixes[index]);
+                            mix: mixes[index],
+                            extraTracks: layer.ExtraTracks);
                         return (Layer: layer, Scene: scene);
                     }).ToArray(),
                     playbackCancellation.Token);
@@ -2971,7 +2990,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                             (float)layer.TrackAlpha,
                             slots: layer.SlotDisplaySettings,
                             camera: cameras[index],
-                            mix: mixes[index]);
+                            mix: mixes[index],
+                            extraTracks: layer.ExtraTracks);
                         var scene = debugGeometry
                             ? layer.RenderSession.RenderScene(
                                 layer.Animation,
@@ -2981,7 +3001,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                                 playbackCancellation.Token,
                                 (float)layer.TrackAlpha,
                                 layer.SlotDisplaySettings,
-                                mix: mixes[index])
+                                mix: mixes[index],
+                                extraTracks: layer.ExtraTracks)
                             : null;
                         return (Layer: layer, Frame: frame, Scene: scene);
                     }).ToArray(),
@@ -3245,6 +3266,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
     private sealed record StateDefinition(string Title, string Detail, bool HasAsset, bool HasPreview, bool CanPlay);
+
+    // TASK-059: what a layer last showed, remembered per asset for this session.
+    private sealed record AssetSelection(string Animation, IReadOnlyList<string> Skins, IReadOnlyList<AnimationTrackDocument> Tracks);
 
     private sealed record LayerParameterClipboard(LayerParameterScope Scope, SceneLayerDocument Document);
 

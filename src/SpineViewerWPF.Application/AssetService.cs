@@ -44,13 +44,15 @@ public sealed class AssetRenderSession : IDisposable
         CancellationToken cancellationToken = default,
         float trackAlpha = 1,
         IReadOnlyList<SlotDisplayDocument>? slots = null,
-        int physicsWarmupLoops = 0)
+        int physicsWarmupLoops = 0,
+        IReadOnlyList<AnimationTrackDocument>? extraTracks = null)
     {
         if (animation is null || animation.Length > 0 && string.IsNullOrWhiteSpace(animation))
             throw new ArgumentException("Animation must be a name or an empty setup-pose selection.");
         if (!float.IsFinite(timeSeconds) || timeSeconds < 0) throw new ArgumentOutOfRangeException(nameof(timeSeconds));
         if (!float.IsFinite(trackAlpha) || trackAlpha is < 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(trackAlpha), "Track alpha must be between 0 and 1.");
+        AssetService.ValidateExtraTracks(extraTracks);
         if (width is < 1 or > 16384 || height is < 1 or > 16384
             || (long)width * height > AssetService.MaxFramePixels)
             throw new ArgumentOutOfRangeException(
@@ -65,7 +67,7 @@ public sealed class AssetRenderSession : IDisposable
             if (File.Exists(output) && !overwrite) throw new IOException($"Output exists: {output}");
             Directory.CreateDirectory(Path.GetDirectoryName(output) ?? ".");
             session.Render(
-                new RenderRequest(skeletonPath, atlasPath, animation, timeSeconds, width, height, output, overwrite, pma, skins, trackAlpha, slots, physicsWarmupLoops),
+                new RenderRequest(skeletonPath, atlasPath, animation, timeSeconds, width, height, output, overwrite, pma, skins, trackAlpha, slots, physicsWarmupLoops, extraTracks),
                 cancellationToken);
         }
         return output;
@@ -84,13 +86,15 @@ public sealed class AssetRenderSession : IDisposable
         IReadOnlyList<SlotDisplayDocument>? slots = null,
         RenderCamera? camera = null,
         int physicsWarmupLoops = 0,
-        AnimationMix? mix = null)
+        AnimationMix? mix = null,
+        IReadOnlyList<AnimationTrackDocument>? extraTracks = null)
     {
         if (animation is null || animation.Length > 0 && string.IsNullOrWhiteSpace(animation))
             throw new ArgumentException("Animation must be a name or an empty setup-pose selection.");
         if (!float.IsFinite(timeSeconds) || timeSeconds < 0) throw new ArgumentOutOfRangeException(nameof(timeSeconds));
         if (!float.IsFinite(trackAlpha) || trackAlpha is < 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(trackAlpha), "Track alpha must be between 0 and 1.");
+        AssetService.ValidateExtraTracks(extraTracks);
         if (camera is not null && (!float.IsFinite(camera.CenterX) || !float.IsFinite(camera.CenterY)
             || !float.IsFinite(camera.Scale) || camera.Scale <= 0))
             throw new ArgumentOutOfRangeException(nameof(camera), "Camera center must be finite and scale must be positive.");
@@ -102,7 +106,7 @@ public sealed class AssetRenderSession : IDisposable
             ObjectDisposedException.ThrowIf(disposed, this);
             cancellationToken.ThrowIfCancellationRequested();
             return session.RenderFrame(
-                new FrameRenderRequest(animation, timeSeconds, width, height, pma, skins, trackAlpha, linearFiltering, slots, camera, physicsWarmupLoops, ValidMix(mix)),
+                new FrameRenderRequest(animation, timeSeconds, width, height, pma, skins, trackAlpha, linearFiltering, slots, camera, physicsWarmupLoops, ValidMix(mix), extraTracks),
                 cancellationToken);
         }
     }
@@ -116,20 +120,22 @@ public sealed class AssetRenderSession : IDisposable
         float trackAlpha = 1,
         IReadOnlyList<SlotDisplayDocument>? slots = null,
         int physicsWarmupLoops = 0,
-        AnimationMix? mix = null)
+        AnimationMix? mix = null,
+        IReadOnlyList<AnimationTrackDocument>? extraTracks = null)
     {
         if (animation is null || animation.Length > 0 && string.IsNullOrWhiteSpace(animation))
             throw new ArgumentException("Animation must be a name or an empty setup-pose selection.");
         if (!float.IsFinite(timeSeconds) || timeSeconds < 0) throw new ArgumentOutOfRangeException(nameof(timeSeconds));
         if (!float.IsFinite(trackAlpha) || trackAlpha is < 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(trackAlpha), "Track alpha must be between 0 and 1.");
+        AssetService.ValidateExtraTracks(extraTracks);
 
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             cancellationToken.ThrowIfCancellationRequested();
             return session.RenderScene(
-                new PreviewSceneRequest(animation, timeSeconds, pma, skins, trackAlpha, slots, physicsWarmupLoops, ValidMix(mix)),
+                new PreviewSceneRequest(animation, timeSeconds, pma, skins, trackAlpha, slots, physicsWarmupLoops, ValidMix(mix), extraTracks),
                 cancellationToken);
         }
     }
@@ -163,6 +169,7 @@ public sealed class AssetService
     internal const float MaxExportScale = 16f;
     internal const int MaxExportMargin = 1024;
     internal const int MaxPhysicsWarmupLoops = 10;
+    public const int MaxExtraTracks = 7;
 
     private readonly IReadOnlyList<IRuntimeAdapter> runtimes;
 
@@ -205,11 +212,12 @@ public sealed class AssetService
         IReadOnlyList<string> skins,
         CancellationToken cancellationToken = default,
         float trackAlpha = 1,
-        IReadOnlyList<SlotDisplayDocument>? slots = null)
+        IReadOnlyList<SlotDisplayDocument>? slots = null,
+        IReadOnlyList<AnimationTrackDocument>? extraTracks = null)
     {
         var opened = OpenRenderSession(skeletonPath, atlasPath, runtimeOverride, cancellationToken);
         using (opened.Session)
-            return opened.Session.Render(animation, timeSeconds, width, height, outputPath, overwrite, pma, skins, cancellationToken, trackAlpha, slots);
+            return opened.Session.Render(animation, timeSeconds, width, height, outputPath, overwrite, pma, skins, cancellationToken, trackAlpha, slots, extraTracks: extraTracks);
     }
 
     public (InspectResult Inspection, AssetRenderSession Session) OpenRenderSession(
@@ -257,7 +265,8 @@ public sealed class AssetService
                 request.Skins ?? [],
                 cancellationToken,
                 request.TrackAlpha,
-                request.Slots);
+                request.Slots,
+                request.ExtraTracks);
         }
         return outputs;
     }
@@ -414,6 +423,7 @@ public sealed class AssetService
             throw new ArgumentOutOfRangeException(nameof(request.DurationSeconds));
         if (!float.IsFinite(request.StartSeconds) || request.StartSeconds < 0 || request.StartSeconds > request.DurationSeconds)
             throw new ArgumentOutOfRangeException(nameof(request.StartSeconds), "Start time must be between 0 and the end time.");
+        ValidateExtraTracks(request.ExtraTracks);
         if (request.PhysicsWarmupLoops is < 0 or > MaxPhysicsWarmupLoops)
             throw new ArgumentOutOfRangeException(nameof(request.PhysicsWarmupLoops), "Physics warm-up must be between 0 and 10 loops.");
         if (!float.IsFinite(request.FramesPerSecond) || request.FramesPerSecond <= 0 || request.FramesPerSecond > 240)
@@ -583,16 +593,15 @@ public sealed class AssetService
         var items = new List<(AnimationExportRequest Request, string? FilePath, string[] Targets)>();
         foreach (var animation in batch.Animations)
         {
-            var descriptor = inspection.Animations.FirstOrDefault(candidate =>
-                    string.Equals(candidate.Name, animation, StringComparison.Ordinal))
-                ?? throw new InvalidDataException($"Animation not found: {animation}");
+            if (inspection.Animations.All(candidate => candidate.Name != animation))
+                throw new InvalidDataException($"Animation not found: {animation}");
             var stem = $"{name}-{SafeFileName(animation)}";
             for (var suffix = 2; !usedNames.Add(stem); suffix++)
                 stem = $"{name}-{SafeFileName(animation)}-{suffix}";
             var request = template with
             {
                 Animation = animation,
-                DurationSeconds = descriptor.DurationSeconds,
+                DurationSeconds = inspection.DurationOf(animation, varied is null ? template.ExtraTracks : varied.ExtraTracks),
                 StartSeconds = 0,
                 OutputDirectory = directory,
                 FilePrefix = stem,
@@ -706,7 +715,7 @@ public sealed class AssetService
                 IReadOnlyList<string> skins = request.SceneLayers is null
                     ? request.Skins ?? []
                     : item.Layer.AllSkins();
-                opened.Add(new FramedLayer(item.Layer, session.Session, animation?.DurationSeconds ?? 0, skins));
+                opened.Add(new FramedLayer(item.Layer, session.Session, session.Inspection.DurationOf(item.Layer.Animation, item.Layer.ExtraTracks), skins));
             }
 
             foreach (var layer in opened)
@@ -721,7 +730,8 @@ public sealed class AssetService
                     cancellationToken,
                     (float)(layer.Layer.TrackAlpha ?? 1),
                     layer.Layer.Slots,
-                    request.PhysicsWarmupLoops);
+                    request.PhysicsWarmupLoops,
+                    extraTracks: layer.Layer.ExtraTracks);
                 layer.Include(scene);
             }
 
@@ -803,7 +813,8 @@ public sealed class AssetService
                         true,
                         layer.Layer.Slots,
                         camera,
-                        request.PhysicsWarmupLoops);
+                        request.PhysicsWarmupLoops,
+                        extraTracks: layer.Layer.ExtraTracks);
                     frames[layerIndex] = new SceneFrameLayer(frame, document);
                 }
 
@@ -950,7 +961,7 @@ public sealed class AssetService
                 IReadOnlyList<string> skins = single
                     ? request.Skins ?? []
                     : item.Layer.AllSkins();
-                openedLayers.Add((item.Layer, opened.Session, animation?.DurationSeconds ?? 0, skins,
+                openedLayers.Add((item.Layer, opened.Session, opened.Inspection.DurationOf(item.Layer.Animation, item.Layer.ExtraTracks), skins,
                     SceneCamera.Place(item.Layer, 0, 0, 1, request.Width, request.Height)));
             }
 
@@ -974,7 +985,8 @@ public sealed class AssetService
                         true,
                         item.Layer.Slots,
                         item.Placement.Camera,
-                        request.PhysicsWarmupLoops);
+                        request.PhysicsWarmupLoops,
+                        extraTracks: item.Layer.ExtraTracks);
                     frames[layerIndex] = new SceneFrameLayer(frame, item.Placement.Layer);
                 }
 
@@ -1016,7 +1028,22 @@ public sealed class AssetService
             0,
             request.TrackAlpha,
             request.Pma,
-            request.Slots);
+            request.Slots,
+            ExtraTracks: request.ExtraTracks);
+
+    internal static void ValidateExtraTracks(IReadOnlyList<AnimationTrackDocument>? tracks)
+    {
+        if (tracks is null) return;
+        if (tracks.Count > MaxExtraTracks)
+            throw new ArgumentOutOfRangeException(nameof(tracks), $"A layer is limited to {MaxExtraTracks} extra tracks.");
+        foreach (var track in tracks)
+        {
+            if (string.IsNullOrWhiteSpace(track?.Animation))
+                throw new ArgumentException("Extra tracks require an animation.", nameof(tracks));
+            if (!double.IsFinite(track.Alpha) || track.Alpha is < 0 or > 1)
+                throw new ArgumentOutOfRangeException(nameof(tracks), "Track alpha must be between 0 and 1.");
+        }
+    }
 
     private static void ValidateSceneLayers(IReadOnlyList<SceneLayerDocument> layers)
     {
@@ -1038,6 +1065,7 @@ public sealed class AssetService
             if (layer.TrackAlpha is { } trackAlpha
                 && (!double.IsFinite(trackAlpha) || trackAlpha is < 0 or > 1))
                 throw new ArgumentOutOfRangeException(nameof(layers), "Layer track alpha must be between 0 and 1.");
+            ValidateExtraTracks(layer.ExtraTracks);
         }
     }
 

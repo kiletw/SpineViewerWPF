@@ -18,9 +18,9 @@ The competitor documents the following useful ideas:
 |---|---|---|
 | Import | drag/drop, paste, file and folder loading | retain as product input; implement through Application use cases |
 | Browse | models, browser, canvas, focus and centering | TASK-043 layer list and contextual actions; folder browser remains separate |
-| Playback | animation and skin groups, multiple tracks, speed and track alpha | TASK-019 per-layer animation/skin; TASK-032 effective Track 0 Alpha/PMA; multiple tracks remain separate |
+| Playback | animation and skin groups, multiple tracks, speed and track alpha | TASK-019 per-layer animation/skin; TASK-032 effective Track 0 Alpha/PMA; TASK-084 extra tracks |
 | Scene | multiple skeletons, ordering, parameter reuse and non-overlap layout | TASK-018/TASK-020 layer preview/layout; TASK-043 duplicate, reload, reorder and scoped parameter copy/paste |
-| Properties | transform, render, appearance, slots, animation and debug categories | TASK-043 selected-layer Properties categories; TASK-044 named slot attachment selection; attachment authoring, multi-track and debug geometry remain separate |
+| Properties | transform, render, appearance, slots, animation and debug categories | TASK-043 selected-layer Properties categories; TASK-044 named slot attachment selection; attachment authoring remains separate |
 | Diagnostics | debug rendering and compatibility visibility | retain diagnostics direction |
 | Export | still image, GIF, video, PSD layers and FFmpeg options | separate export tasks |
 | Media | non-PNG textures and wallpaper mode | separate compatibility/product tasks |
@@ -45,7 +45,7 @@ to the quick-browse and export workflow; each item still needs its own task.
 | 4 | Slot batch actions: show/hide all, clear attachment choices, scoped copy | TASK-065 |
 | 5 | GIF / WebP / APNG / MP4 export through an external FFmpeg | TASK-066 (ADR-010); FFmpeg is an optional user-installed tool |
 | 6 | Folder browser with thumbnails, filtering, and batch import | TASK-068 (thumbnails deferred) |
-| later | Debug geometry (bounds, bones first; TASK-079 implements bones and bounds), multi-track animation, skin combinations (TASK-083, implemented) | needs Runtime-neutral contracts across all adapters |
+| later | Debug geometry (bounds, bones first; TASK-079 implements bones and bounds), multi-track animation (TASK-084, implemented), skin combinations (TASK-083, implemented) | needs Runtime-neutral contracts across all adapters |
 | later | Direct viewport selection and layer dragging | needs a tool mode; left-drag currently pans |
 | later | Non-PNG textures, nearest filtering, PSD layers, file association (UI language: TASK-077, English and Traditional Chinese, applied at restart) | separate compatibility/product tasks |
 | no | Desktop wallpaper, tray residency, auto-start, WorkerW debugging, hit-slot logging | outside the viewer product scope |

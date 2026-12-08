@@ -93,7 +93,8 @@ public sealed class SpineV41Adapter : IRuntimeAdapter
                 request.Skins,
                 request.TrackAlpha,
                 false,
-                request.Slots));
+                request.Slots,
+                ExtraTracks: request.ExtraTracks));
             CpuRenderer.Render(skeleton, request.Width, request.Height, request.OutputPath, request.Pma, request.Overwrite);
         }
 
@@ -109,7 +110,7 @@ public sealed class SpineV41Adapter : IRuntimeAdapter
             cancellationToken.ThrowIfCancellationRequested();
             var skeleton = Pose(new FrameRenderRequest(
                 request.Animation, request.TimeSeconds, 1, 1, request.Pma, request.Skins, request.TrackAlpha, false, request.Slots,
-                Mix: request.Mix));
+                Mix: request.Mix, ExtraTracks: request.ExtraTracks));
             return CpuRenderer.BuildPreviewScene(skeleton, request.Pma);
         }
 
@@ -135,6 +136,7 @@ public sealed class SpineV41Adapter : IRuntimeAdapter
                 if (MixSource(loaded, request.Mix) is { } from)
                 {
                     state.SetAnimation(0, from, true).Alpha = request.TrackAlpha;
+                    SetExtraTracks(state, loaded, request);
                     state.Update(request.Mix.FromTimeSeconds);
                     state.Apply(skeleton);
                     skeleton.SetToSetupPose();
@@ -143,7 +145,8 @@ public sealed class SpineV41Adapter : IRuntimeAdapter
                 }
                 else
                 {
-                    state.SetAnimation(0, animation, false).Alpha = request.TrackAlpha;
+                    state.SetAnimation(0, animation, Loops(animation, request)).Alpha = request.TrackAlpha;
+                    SetExtraTracks(state, loaded, request);
                     state.Update(request.TimeSeconds);
                 }
                 state.Apply(skeleton);
@@ -151,6 +154,30 @@ public sealed class SpineV41Adapter : IRuntimeAdapter
             ApplySlotDisplaySettings(skeleton, request.Slots);
             skeleton.UpdateWorldTransform();
             return skeleton;
+        }
+
+        // TASK-084: without extra tracks the animation holds its end pose. With them,
+        // one shorter than the request time loops under or over the longer ones.
+        private static bool Loops(Animation animation, FrameRenderRequest request) =>
+            request.ExtraTracks is { Count: > 0 }
+            && (animation.Duration == 0 || request.Mix is not null || request.TimeSeconds > animation.Duration);
+
+        private static void SetExtraTracks(AnimationState state, LoadedAsset loaded, FrameRenderRequest request)
+        {
+            for (var index = 0; index < (request.ExtraTracks?.Count ?? 0); index++)
+            {
+                var track = request.ExtraTracks[index];
+                var animation = loaded.Data.FindAnimation(track.Animation)
+                    ?? throw new InvalidDataException($"Animation not found: {track.Animation}");
+                state.SetAnimation(index + 1, animation, Loops(animation, request)).Alpha = (float)track.Alpha;
+            }
+        }
+
+        // Moves the extra tracks to a time, for a mix that starts there.
+        private static void SeekExtraTracks(AnimationState state, FrameRenderRequest request, float time)
+        {
+            for (var index = 0; index < (request.ExtraTracks?.Count ?? 0); index++)
+                state.GetCurrent(index + 1).TrackTime = time;
         }
 
         // TASK-074: the animation to mix from, or null when there is no usable mix.
@@ -161,10 +188,11 @@ public sealed class SpineV41Adapter : IRuntimeAdapter
         private void MixInto(AnimationState state, Animation animation, FrameRenderRequest request)
         {
             stateData.DefaultMix = request.Mix.DurationSeconds;
-            var entry = state.SetAnimation(0, animation, false);
+            var entry = state.SetAnimation(0, animation, Loops(animation, request));
             stateData.DefaultMix = 0;
             entry.Alpha = request.TrackAlpha;
             entry.TrackTime = Math.Max(0, request.TimeSeconds - request.Mix.ElapsedSeconds);
+            SeekExtraTracks(state, request, entry.TrackTime);
         }
 
         private static void ApplySlotDisplaySettings(Skeleton skeleton, IReadOnlyList<SlotDisplayDocument> settings)

@@ -157,7 +157,8 @@ public sealed class LegacyRuntimeAdapter : IRuntimeAdapter
                 request.Skins,
                 request.TrackAlpha,
                 false,
-                request.Slots));
+                request.Slots,
+                ExtraTracks: request.ExtraTracks));
             CpuRenderer.Render(skeleton, request.Width, request.Height, request.OutputPath, request.Pma, request.Overwrite);
         }
 
@@ -173,7 +174,7 @@ public sealed class LegacyRuntimeAdapter : IRuntimeAdapter
             cancellationToken.ThrowIfCancellationRequested();
             var skeleton = Pose(new FrameRenderRequest(
                 request.Animation, request.TimeSeconds, 1, 1, request.Pma, request.Skins, request.TrackAlpha, false, request.Slots,
-                Mix: request.Mix));
+                Mix: request.Mix, ExtraTracks: request.ExtraTracks));
             return CpuRenderer.BuildPreviewScene(skeleton, request.Pma);
         }
 
@@ -197,6 +198,7 @@ public sealed class LegacyRuntimeAdapter : IRuntimeAdapter
                 var state = new RuntimeSpine.AnimationState(stateData);
                 // TASK-074: pose the previous animation, then mix into this one.
                 var from = MixSource(loaded, request.Mix);
+                SetExtraTracks(state, loaded, request);
                 if (from is not null)
                 {
                     SetAlpha(state.SetAnimation(0, from, true), request.TrackAlpha);
@@ -205,12 +207,14 @@ public sealed class LegacyRuntimeAdapter : IRuntimeAdapter
                     skeleton.SetToSetupPose();
                     stateData.DefaultMix = request.Mix.DurationSeconds;
                 }
-                var entry = state.SetAnimation(0, animation, false);
+                var entry = state.SetAnimation(0, animation, Loops(animation, request));
                 stateData.DefaultMix = 0;
                 SetAlpha(entry, request.TrackAlpha);
                 if (from is not null)
                 {
-                    SetTrackTime(entry, Math.Max(0, request.TimeSeconds - request.Mix.ElapsedSeconds));
+                    var start = Math.Max(0, request.TimeSeconds - request.Mix.ElapsedSeconds);
+                    SetTrackTime(entry, start);
+                    SeekExtraTracks(state, request, start);
                     state.Update(request.Mix.ElapsedSeconds);
                 }
                 else
@@ -220,6 +224,30 @@ public sealed class LegacyRuntimeAdapter : IRuntimeAdapter
             ApplySlotDisplaySettings(skeleton, request.Slots);
             skeleton.UpdateWorldTransform();
             return skeleton;
+        }
+
+        // TASK-084: without extra tracks the animation holds its end pose. With them,
+        // one shorter than the request time loops under or over the longer ones.
+        private static bool Loops(RuntimeSpine.Animation animation, FrameRenderRequest request) =>
+            request.ExtraTracks is { Count: > 0 }
+            && (animation.Duration == 0 || request.Mix is not null || request.TimeSeconds > animation.Duration);
+
+        private static void SetExtraTracks(RuntimeSpine.AnimationState state, LoadedAsset loaded, FrameRenderRequest request)
+        {
+            for (var index = 0; index < (request.ExtraTracks?.Count ?? 0); index++)
+            {
+                var track = request.ExtraTracks[index];
+                var animation = loaded.Data.FindAnimation(track.Animation)
+                    ?? throw new InvalidDataException($"Animation not found: {track.Animation}");
+                SetAlpha(state.SetAnimation(index + 1, animation, Loops(animation, request)), (float)track.Alpha);
+            }
+        }
+
+        // Moves the extra tracks to a time, for a mix that starts there.
+        private static void SeekExtraTracks(RuntimeSpine.AnimationState state, FrameRenderRequest request, float time)
+        {
+            for (var index = 0; index < (request.ExtraTracks?.Count ?? 0); index++)
+                SetTrackTime(state.GetCurrent(index + 1), time);
         }
 
         // TASK-074: the animation to mix from, or null when there is no usable mix.
