@@ -851,6 +851,9 @@
                 <MenuItem Header="{DynamicResource Text.ForwardTenFrames}" InputGestureText="Ctrl+Shift+Right" Command="{Binding ForwardTenFramesCommand}" />
                 <Separator />
                 <MenuItem Header="{DynamicResource Text.Loop}" IsCheckable="True" IsChecked="{Binding Loop}" />
+                <MenuItem Header="{DynamicResource Text.SetLoopStart}" InputGestureText="I" Command="{Binding SetLoopStartCommand}" AutomationProperties.AutomationId="Main.Menu.Playback.SetLoopStart" />
+                <MenuItem Header="{DynamicResource Text.SetLoopEnd}" InputGestureText="O" Command="{Binding SetLoopEndCommand}" AutomationProperties.AutomationId="Main.Menu.Playback.SetLoopEnd" />
+                <MenuItem Header="{DynamicResource Text.ClearLoopRange}" Command="{Binding ClearLoopRangeCommand}" AutomationProperties.AutomationId="Main.Menu.Playback.ClearLoopRange" />
             </MenuItem>
             <MenuItem Header="{DynamicResource Text.Layer}" AutomationProperties.AutomationId="Main.Menu.Layer">
                 <MenuItem Header="{DynamicResource Text.AddLayer}" Command="{Binding AddLayerCommand}" />
@@ -2218,8 +2221,34 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <!-- TASK-080: A and B points of the playback range. -->
+                        <ItemsControl ItemsSource="{Binding LoopRangeMarkers}"
+                                      Margin="5,0"
+                                      VerticalAlignment="Center"
+                                      IsHitTestVisible="False"
+                                      Focusable="False"
+                                      AutomationProperties.AutomationId="Main.Playback.LoopRangeMarkers">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <local:FractionPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="local:FractionPanel.Fraction" Value="{Binding Fraction}" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Rectangle Width="2" Height="16" Fill="{DynamicResource AccentBrush}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </Grid>
-                    <TextBlock Text="{Binding PlaybackTimeLabel}" Style="{StaticResource MutedText}" FontSize="12" HorizontalAlignment="Right" />
+                    <Grid>
+                        <TextBlock Text="{Binding LoopRangeLabel}" Foreground="{DynamicResource AccentBrush}" FontSize="12" HorizontalAlignment="Left" AutomationProperties.AutomationId="Main.Playback.LoopRange" />
+                        <TextBlock Text="{Binding PlaybackTimeLabel}" Style="{StaticResource MutedText}" FontSize="12" HorizontalAlignment="Right" />
+                    </Grid>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <CheckBox Content="{DynamicResource Text.Loop}"
@@ -2228,6 +2257,26 @@
                               Margin="0,0,12,0"
                               IsEnabled="{Binding CanPlay}"
                               AutomationProperties.AutomationId="Main.Playback.Loop" />
+                    <Button Style="{StaticResource IconButton}"
+                            Content="A"
+                            ToolTip="{DynamicResource Text.SetLoopStartHint}"
+                            AutomationProperties.Name="{DynamicResource Text.SetLoopStart}"
+                            Command="{Binding SetLoopStartCommand}"
+                            AutomationProperties.AutomationId="Main.Playback.SetLoopStart" />
+                    <Button Style="{StaticResource IconButton}"
+                            Content="B"
+                            ToolTip="{DynamicResource Text.SetLoopEndHint}"
+                            AutomationProperties.Name="{DynamicResource Text.SetLoopEnd}"
+                            Command="{Binding SetLoopEndCommand}"
+                            AutomationProperties.AutomationId="Main.Playback.SetLoopEnd" />
+                    <Button Style="{StaticResource IconButton}"
+                            Margin="0,0,8,0"
+                            ToolTip="{DynamicResource Text.ClearLoopRange}"
+                            AutomationProperties.Name="{DynamicResource Text.ClearLoopRange}"
+                            Command="{Binding ClearLoopRangeCommand}"
+                            AutomationProperties.AutomationId="Main.Playback.ClearLoopRange">
+                        <Path Style="{StaticResource IconPath}" Data="M4,4 L12,12 M12,4 L4,12" />
+                    </Button>
                     <Button Style="{StaticResource ButtonBase}"
                             Content="{DynamicResource Text.Fit}"
                             Command="{Binding FitCommand}"

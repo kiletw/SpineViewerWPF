@@ -33,6 +33,11 @@
     <sys:String x:Key="Text.ClearSlotAttachmentsHint">清除篩選出的插槽的附件選擇（改回自動）</sys:String>
     <sys:String x:Key="Text.SlotBatchHint">套用到篩選後顯示的插槽</sys:String>
     <sys:String x:Key="Text.Loop">循環</sys:String>
+    <sys:String x:Key="Text.SetLoopStart">設定循環起點（A）</sys:String>
+    <sys:String x:Key="Text.SetLoopEnd">設定循環終點（B）</sys:String>
+    <sys:String x:Key="Text.ClearLoopRange">清除 A-B 區間</sys:String>
+    <sys:String x:Key="Text.SetLoopStartHint">以目前時間作為播放區間的起點（I）</sys:String>
+    <sys:String x:Key="Text.SetLoopEndHint">以目前時間作為播放區間的終點（O）</sys:String>
     <sys:String x:Key="Text.Save">儲存</sys:String>
     <sys:String x:Key="Text.SaveAs">另存新檔</sys:String>
     <sys:String x:Key="Text.Screenshot">截圖</sys:String>
@@ -154,7 +159,7 @@
     <sys:String x:Key="Text.ExportAnimations">動畫</sys:String>
     <sys:String x:Key="Text.ExportAnimationsHint">「所有動畫」會完整匯出選取圖層的每個動畫，每個動畫一組序列或一個檔案，檔名為選擇的檔名加上動畫名稱。</sys:String>
     <sys:String x:Key="Text.ExportRange">範圍</sys:String>
-    <sys:String x:Key="Text.ExportRangeHint">「自訂」只匯出目前動畫在下方時間範圍內的部分。</sys:String>
+    <sys:String x:Key="Text.ExportRangeHint">「自訂」只匯出目前動畫在下方時間範圍內的部分；「A-B 區間」匯出播放區間，沒有設定區間時匯出整段。</sys:String>
     <sys:String x:Key="Text.ExportRangeStart">開始（秒）</sys:String>
     <sys:String x:Key="Text.ExportRangeEnd">結束（秒）</sys:String>
     <sys:String x:Key="Text.About">關於 SpineViewerWPF</sys:String>
@@ -320,6 +325,9 @@
     <sys:String x:Key="Option.Current">目前動畫</sys:String>
     <sys:String x:Key="Option.Allanimations">所有動畫</sys:String>
     <sys:String x:Key="Option.Full">完整</sys:String>
+    <sys:String x:Key="Option.A-Brange">A-B 區間</sys:String>
+    <sys:String x:Key="Status.LoopStartTooLate">A 點必須在動畫結尾之前</sys:String>
+    <sys:String x:Key="Status.LoopEndTooEarly">B 點必須在動畫開頭之後</sys:String>
     <sys:String x:Key="Option.ScopeAll">全部</sys:String>
     <sys:String x:Key="Option.ScopeTransform">變換</sys:String>
     <sys:String x:Key="Option.ScopeRender">渲染</sys:String>

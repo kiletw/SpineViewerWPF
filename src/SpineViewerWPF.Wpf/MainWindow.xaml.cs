@@ -466,7 +466,7 @@ public partial class MainWindow : Window
         (DataContext as IDisposable)?.Dispose();
     }
 
-    // TASK-060: unmodified Space/F must not fire while the user types into a
+    // TASK-060, TASK-080: unmodified Space/F/I/O must not fire while the user types into a
     // text field, so they are handled here instead of as window KeyBindings.
     private void WindowKeyDown(object sender, KeyEventArgs e)
     {
@@ -486,6 +486,8 @@ public partial class MainWindow : Window
         {
             Key.Space => viewModel.TogglePlayCommand,
             Key.F => viewModel.FitCommand,
+            Key.I => viewModel.SetLoopStartCommand,
+            Key.O => viewModel.SetLoopEndCommand,
             _ => null
         };
         if (command is null || !command.CanExecute(null)) return;

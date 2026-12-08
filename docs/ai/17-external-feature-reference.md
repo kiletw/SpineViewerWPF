@@ -65,7 +65,7 @@ listed above are not repeated. Each item still needs its own task.
 | 4 | Auto reload on source change; recent files | Skeleton Viewer; most viewers | TASK-073 (implemented); recent files was already in `14-ui-product-design.md` scope |
 | 5 | Animation mix duration on switch; Spine event display | Skeleton Viewer, Web Player | TASK-074 (implemented on all 16 Runtime lines; approved 2026-10-07) |
 | 6 | Screenshot to system clipboard; custom background color | game-asset viewers | TASK-075 (implemented) |
-| later | Sprite-sheet export, A-B loop range, update check | Spine Editor, GIF tools | separate tasks |
+| later | Sprite-sheet export, A-B loop range (TASK-080, implemented), update check | Spine Editor, GIF tools | separate tasks |
 | later | Onion skin, event audio playback | Spine Editor | low value for a viewer |
 | no | Web Player HTML export; any Spine source modification | Web Player | redistribution concerns; sources stay read-only |
 
