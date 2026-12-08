@@ -35,7 +35,7 @@ static class BrowserSmoke
         var deep = AssetBrowser.Scan(folder, true);
         Check(deep.Files.Count == 4 && deep.Files[^1] == Path.Combine(sub, "c.json"), "Browser scan did not include subfolders.");
         var limited = AssetBrowser.Scan(folder, true, 2);
-        Check(limited.Files.Count == 2 && limited.Truncated, "Browser scan did not honor its limit.");
+        Check(limited.Files.Select(Path.GetFileName).SequenceEqual(["a.json", "b.json"]) && limited.Truncated, "Browser scan did not honor its limit.");
         Expect<DirectoryNotFoundException>(() => AssetBrowser.Scan(Path.Combine(folder, "missing"), false));
         using (var canceled = new CancellationTokenSource())
         {
@@ -149,6 +149,103 @@ static class BrowserSmoke
             await Task.Delay(10);
         Check(restarted.AssetBrowser.Items.Count == 4, "Showing the browser did not scan the remembered folder.");
         Console.WriteLine("TASK-068: folder asset browser passed.");
+        await RunTimeLimitAsync(service, folder);
+        await RunLayerReportsAsync(service, store, folder, temporaryRoot);
+        Console.WriteLine("TASK-082: browser time limit and layer reports passed.");
+    }
+
+    // A file that stalls its parser is marked and skipped; details stop once two
+    // such files are still running, and continue when they return.
+    private static async Task RunTimeLimitAsync(AssetService service, string folder)
+    {
+        using var release = new ManualResetEventSlim();
+        var stalling = new HashSet<string> { "a.json" };
+        InspectResult Inspect(string path, CancellationToken cancellationToken)
+        {
+            if (stalling.Contains(Path.GetFileName(path))) release.Wait(TimeSpan.FromSeconds(60));
+            return service.Inspect(path, null, null, cancellationToken);
+        }
+        using var browser = new AssetBrowserViewModel(
+            null, UserSettingsStore.InMemory(), () => null, _ => Task.CompletedTask, _ => Task.CompletedTask, Inspect)
+        {
+            DetailTimeout = TimeSpan.FromSeconds(3)
+        };
+        try
+        {
+            await browser.SetFolderAsync(folder);
+            _ = browser.Items[0].Detail;
+            _ = browser.Items[1].Detail;
+            await DetailsOf(browser.Items[0], browser.Items[1]);
+            Check(browser.Items[0].HasProblem && browser.Items[0].Detail.StartsWith("Not read", StringComparison.Ordinal),
+                $"A stalled file showed '{browser.Items[0].Detail}'.");
+            Check(!browser.Items[1].HasProblem, $"The file after a stalled one showed '{browser.Items[1].Detail}'.");
+
+            // Rows requested by a new scan load although the old scan's file still runs.
+            stalling.Add("b.json");
+            File.SetLastWriteTimeUtc(browser.Items[1].Path, DateTime.UtcNow.AddMinutes(2));
+            await browser.ScanAsync();
+            Check(browser.Items[0].HasDetail && !browser.Items[1].HasDetail, "A rescan did not keep the stalled file's mark.");
+            _ = browser.Items[1].Detail;
+            await DetailsOf(browser.Items[1]);
+            browser.RefreshCommand.Execute(null);
+            for (var attempt = 0; attempt < 300 && (browser.IsScanning || browser.Items[0].HasDetail); attempt++) await Task.Delay(10);
+            _ = browser.Items[2].Detail;
+            for (var attempt = 0; attempt < 1000 && browser.Status == ""; attempt++) await Task.Delay(10);
+            Check(browser.Status.StartsWith("Details stopped", StringComparison.Ordinal) && !browser.Items[2].HasDetail,
+                $"Two stalled files did not stop the details: '{browser.Status}'.");
+        }
+        finally
+        {
+            release.Set();
+        }
+        var items = browser.Items;
+        stalling.Clear();
+        for (var attempt = 0; attempt < 300 && !browser.Items[0].HasDetail; attempt++)
+        {
+            await Task.Delay(20);
+            await browser.ScanAsync();
+            _ = browser.Items[0].Detail;
+            await browser.DetailsTask;
+        }
+        Check(!ReferenceEquals(items, browser.Items) && !browser.Items[0].HasProblem, "Details did not continue after the stalled files returned.");
+    }
+
+    // Files that were not added are reported instead of dropped.
+    private static async Task RunLayerReportsAsync(AssetService service, ViewerProjectStore store, string folder, string temporaryRoot)
+    {
+        var many = Path.Combine(temporaryRoot, "browser-many");
+        Directory.CreateDirectory(many);
+        foreach (var file in Directory.EnumerateFiles(folder).Where(file => Path.GetExtension(file) is ".atlas" or ".png"))
+            File.Copy(file, Path.Combine(many, Path.GetFileName(file)));
+        var paths = Enumerable.Range(0, 11).Select(index => Path.Combine(many, $"s{index:00}.json")).ToArray();
+        foreach (var path in paths) File.Copy(Path.Combine(folder, "a.json"), path);
+        File.WriteAllText(paths[3], "{ \"skeleton\": broken");
+
+        using var shell = new ShellViewModel(WorkspaceState.Empty, true, store, _ => null, service,
+            confirmDiscardChanges: () => true, userSettings: UserSettingsStore.InMemory());
+        shell.SetViewportSize(64, 64);
+        await shell.AddLayerPathsAsync([paths[0]]);
+        Check(shell.SceneLayers.Count == 1 && !shell.LastAction.Contains("failed"), $"Opening one browser file reported '{shell.LastAction}'.");
+        var adding = shell.AddLayerPathsAsync(paths.Skip(1).ToArray());
+        if (!adding.IsCompleted)
+        {
+            await shell.AddLayerPathsAsync([paths[1]]);
+            Check(shell.LastAction.StartsWith("Nothing added", StringComparison.Ordinal) || adding.IsCompleted, "A refused add was silent.");
+        }
+        await adding;
+        // Room for seven: six open, one is damaged, three are over the limit.
+        Check(shell.SceneLayers.Count == 7 && shell.LastAction == "Added 6 layers · 4 not added",
+            $"Adding too many files made {shell.SceneLayers.Count} layers and reported '{shell.LastAction}'.");
+        Check(shell.Diagnostics.Count(item => item.Code == "LAYER_LIMIT") == 3
+              && shell.Diagnostics.Count(item => item.Code == "LAYER_OPEN_FAILED" && item.Path == paths[3]) == 1,
+            "The files that were not added were not all listed in Diagnostics.");
+
+        var announced = new List<string?>();
+        shell.SetGpuPreviewAvailable(true);
+        shell.PropertyChanged += (_, args) => announced.Add(args.PropertyName);
+        shell.PreviewChannel = "RGB";
+        Check(announced.Contains(nameof(shell.PreviewBackendLabel)) && shell.PreviewBackendLabel != "GPU",
+            "Choosing the RGB channel did not update the renderer label.");
     }
 
     // Waits until each item has details (requested earlier by reading Detail).

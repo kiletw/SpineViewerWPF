@@ -118,6 +118,7 @@
     <sys:String x:Key="Text.TrackAlphaHint">動畫混合權重；要淡出整個模型請用圖層不透明度。</sys:String>
     <sys:String x:Key="Text.Pma">預乘 Alpha (PMA)</sys:String>
     <sys:String x:Key="Text.Viewport">檢視區</sys:String>
+    <sys:String x:Key="Text.AssetViewport">素材檢視區</sys:String>
     <sys:String x:Key="Text.Channel">顯示通道</sys:String>
     <sys:String x:Key="Text.Background">背景</sys:String>
     <sys:String x:Key="Text.Theme">佈景主題</sys:String>
@@ -301,6 +302,10 @@
     <sys:String x:Key="Status.Slots">{0} 個插槽</sys:String>
     <sys:String x:Key="Status.AddedLayer">已新增 {0} 個圖層</sys:String>
     <sys:String x:Key="Status.AddedLayers">已新增 {0} 個圖層</sys:String>
+    <sys:String x:Key="Status.NotAdded"> · {0} 個未加入</sys:String>
+    <sys:String x:Key="Status.LayerOperationBusy">未加入：另一個圖層操作仍在進行</sys:String>
+    <sys:String x:Key="Status.BrowserDetailsStopped">已停止讀取詳細資料：有 {0} 個檔案一直讀不完。</sys:String>
+    <sys:String x:Key="Browser.TimedOut">未讀取：超過 {0:0.#} 秒</sys:String>
     <sys:String x:Key="State.Empty.Title">尚未開啟素材</sys:String>
     <sys:String x:Key="State.Empty.Detail">把 skeleton 拖到這裡，或選擇「開啟素材」。</sys:String>
     <sys:String x:Key="State.Loading.Title">正在開啟素材</sys:String>

@@ -1388,7 +1388,7 @@
                           PreviewMouseMove="ViewportMouseMove"
                           PreviewMouseUp="ViewportMouseUp"
                           SizeChanged="ViewportSizeChanged"
-                          AutomationProperties.Name="Asset viewport"
+                          AutomationProperties.Name="{DynamicResource Text.AssetViewport}"
                           AutomationProperties.AutomationId="Main.Viewport.Surface">
                 <Border CornerRadius="4"
                         BorderBrush="#29303B"

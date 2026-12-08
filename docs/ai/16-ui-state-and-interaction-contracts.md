@@ -113,7 +113,9 @@ TASK-007 keeps the prior rendered frame until replacement succeeds. Verified PPM
   the workspace with one file after the usual discard confirmation. The
   folder and Include subfolders persist in the user settings file; details
   load in the background only for rows that are shown, are cached by path and
-  last write time until Refresh, and never dirty the project.
+  last write time until Refresh, and never dirty the project. A file not read
+  within 10 s is marked and skipped; files that could not be added (failure or
+  the eight-layer limit) are listed in Diagnostics (TASK-082).
 - Slot batch actions (Show all, Hide all, All Auto) act on the slots shown by
   the Slots filter of the selected layer; each is one Undo step and a no-op is
   reported without dirtying.

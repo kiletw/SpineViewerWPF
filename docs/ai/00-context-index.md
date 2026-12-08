@@ -76,5 +76,6 @@ Read `10-cli-contract.md`, `11-mcp-capability-map.md`, and UI documents only whe
 - TASK-079: preview-only debug geometry (View > Show Bones / Show Bounds) through Runtime-neutral `PreviewSceneFrame.Bones` on all 16 lines.
 - TASK-080: session-only A-B playback range with looping and an "A-B range" export option.
 - TASK-081: Sprite sheet export (one PNG grid plus `<name>.sheet.json`), without FFmpeg.
+- TASK-082: 10 s per-file limit for browser details, reports for files that were not added, and review leftovers from TASK-068/077.
 - Localization: resource boundary required now; runtime language switching remains deferred
 - Editing: TASK-004 adds Inspector editing, Undo/Redo, dirty state, and versioned `*.spineviewer.json` sidecar save; Spine source writing remains forbidden

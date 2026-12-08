@@ -117,6 +117,7 @@
     <sys:String x:Key="Text.TrackAlphaHint">Animation mixing weight; use layer opacity to fade the whole model.</sys:String>
     <sys:String x:Key="Text.Pma">Premultiplied alpha (PMA)</sys:String>
     <sys:String x:Key="Text.Viewport">Viewport</sys:String>
+    <sys:String x:Key="Text.AssetViewport">Asset viewport</sys:String>
     <sys:String x:Key="Text.Channel">Display channel</sys:String>
     <sys:String x:Key="Text.Background">Background</sys:String>
     <sys:String x:Key="Text.Theme">Theme</sys:String>

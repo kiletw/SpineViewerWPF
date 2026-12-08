@@ -93,7 +93,8 @@ smoke passed; `scripts/test-v3.ps1` passed with the unchanged render hash
 spineboy in the GPU preview shows bones and bounds aligned with the drawn
 skeleton.
 
-Not checked on the desktop: CPU-fallback overlay alignment with layer flips
-and rotation (covered by the shared `SceneCamera` math and smoke), and
-playback smoothness with many layers. Multi-track animation, skin combinations,
+Desktop check on 2026-12-08: with the layer rotated 30 degrees and flipped
+horizontally, the overlay stays aligned in both the GPU and the CPU preview.
+
+Not checked on the desktop: playback smoothness with many layers. Multi-track animation, skin combinations,
 and other debug views (meshes, clipping, paths) remain separate items.

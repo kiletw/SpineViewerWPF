@@ -34,6 +34,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     private const double MaxViewportZoom = 8;
     private const double MaxViewportPan = 20000;
     private const int FastStepFrames = 10;
+    private const int MaxSceneLayers = 8;
     private const string PngSequenceFormat = "PNG sequence";
     private const string SpriteSheetFormat = "Sprite sheet";
     private const string CurrentAnimationScope = "Current";
@@ -996,6 +997,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
             Changed(nameof(UseGpuPreview));
             Changed(nameof(HasGpuPreview));
             Changed(nameof(IsCpuPreviewVisible));
+            Changed(nameof(PreviewBackendLabel));
             UpdatePlaybackTimer();
             QueuePreviewRender();
         }
@@ -1031,7 +1033,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         && !IsExporting
         && Volatile.Read(ref screenshotInProgress) == 0
         && Volatile.Read(ref exportInProgress) == 0;
-    public bool CanAddLayer => assetService is not null && sceneLayers.Count < 8 && !IsLoading && Volatile.Read(ref sceneLayerOperationInProgress) == 0;
+    public bool CanAddLayer => assetService is not null && sceneLayers.Count < MaxSceneLayers && !IsLoading && Volatile.Read(ref sceneLayerOperationInProgress) == 0;
     public bool CanRemoveLayer => selectedSceneLayer is not null
         && sceneLayers.Count > 1
         && !IsLoading
@@ -1534,8 +1536,12 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         var targets = paths.Where(path => !string.IsNullOrWhiteSpace(path))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        if (disposed || targets.Length == 0 || Interlocked.Exchange(ref sceneLayerOperationInProgress, 1) != 0)
+        if (disposed || targets.Length == 0) return Task.CompletedTask;
+        if (Interlocked.Exchange(ref sceneLayerOperationInProgress, 1) != 0)
+        {
+            LastAction = Localized.Text("Status.LayerOperationBusy", "Nothing added: another layer operation is still running");
             return Task.CompletedTask;
+        }
         return AddLayersAsync(targets);
     }
 
@@ -1731,7 +1737,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         typeof(ShellViewModel).Assembly,
         assetService?.RuntimeLines ?? [],
         PreviewBackendLabel,
-        FfmpegStatus);
+        FfmpegStatus,
+        UseGpuPreview ? "GPU" : "CPU",
+        ResolvedFfmpegPath ?? "not found");
 
     private void RefreshSourceWatch()
     {
@@ -1877,6 +1885,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     private async Task AddLayersAsync(IReadOnlyList<string> paths)
     {
         var added = 0;
+        var problems = new List<Diagnostic>();
         try
         {
             var start = 0;
@@ -1887,7 +1896,10 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 if (sceneLayers.Count == 0) return;
             }
 
-            foreach (var path in paths.Skip(start).Take(Math.Max(0, 8 - sceneLayers.Count)))
+            var room = Math.Max(0, MaxSceneLayers - sceneLayers.Count);
+            foreach (var path in paths.Skip(start + room))
+                problems.Add(new Diagnostic("warning", "LAYER_LIMIT", $"Not added: a scene holds at most {MaxSceneLayers} layers.", path));
+            foreach (var path in paths.Skip(start).Take(room))
             {
                 try
                 {
@@ -1900,9 +1912,10 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    SetDiagnostics([new Diagnostic("error", "LAYER_OPEN_FAILED", exception.Message, path)]);
+                    problems.Add(new Diagnostic("error", "LAYER_OPEN_FAILED", exception.Message, path));
                 }
             }
+            if (problems.Count > 0) SetDiagnostics(problems);
 
             if (added > 0)
             {
@@ -1912,11 +1925,14 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 if (UseGpuPreview) QueuePreviewRender();
                 else QueueSlotMetadata();
             }
+            // The first file opening an empty workspace already reported itself.
+            if (added == 0 && start == paths.Count) return;
             LastAction = added == 0
                 ? paths.Count == 1
                     ? Localized.Text("Status.LayerAddFailed", "Layer add failed")
                     : Localized.Text("Status.NoAdditionalLayersAdded", "No additional layers added")
-                : Count("Status.AddedLayer", "Added {0} layer", "Status.AddedLayers", "Added {0} layers", added);
+                : Count("Status.AddedLayer", "Added {0} layer", "Status.AddedLayers", "Added {0} layers", added)
+                    + (problems.Count == 0 ? "" : Localized.Format("Status.NotAdded", " · {0} not added", problems.Count));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

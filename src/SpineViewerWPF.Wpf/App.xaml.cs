@@ -29,6 +29,12 @@ public partial class App : System.Windows.Application
         var language = UiLanguage.Resolve(languageArgument?["--language=".Length..] ?? userSettings.Language, CultureInfo.CurrentUICulture);
         if (UiLanguage.Dictionary(language) is { } dictionary)
             Resources.MergedDictionaries.Add(new ResourceDictionary { Source = dictionary });
+        // TASK-082: elements default to en-US, which picks fonts and Han glyph forms
+        // for the wrong language.
+        if (language != UiLanguage.English)
+            FrameworkElement.LanguageProperty.OverrideMetadata(
+                typeof(FrameworkElement),
+                new FrameworkPropertyMetadata(System.Windows.Markup.XmlLanguage.GetLanguage(language)));
         CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = new CultureInfo(language);
 
         string? ChooseAssetPath()

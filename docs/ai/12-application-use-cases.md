@@ -63,7 +63,7 @@ Produces a deterministic PNG sequence at an explicit bounded FPS with progress, 
 
 ### `ScanAssetFolder`
 
-TASK-068: `AssetBrowser.Scan` lists Spine skeleton files in a folder (optionally recursive) for the WPF browser: `.skel` files and `.json` files whose first 4 KB contain `"skeleton"` or `"bones"`, excluding Viewer project sidecars, hidden, system, and inaccessible entries. Results are sorted, limited to 5000 with a truncation flag, and cancellable. Per-file details reuse `Inspect`.
+TASK-068: `AssetBrowser.Scan` lists Spine skeleton files in a folder (optionally recursive) for the WPF browser: `.skel` files and `.json` files whose first 4 KB contain `"skeleton"` or `"bones"`, excluding Viewer project sidecars, hidden, system, and inaccessible entries. Results are sorted, limited to 5000 with a truncation flag (folders by name, files before subfolders, so the kept files are stable), and cancellable. Per-file details reuse `Inspect`.
 
 ### `ExportEncodedAnimation`
 
