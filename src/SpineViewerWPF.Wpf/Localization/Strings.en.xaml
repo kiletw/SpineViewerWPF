@@ -32,6 +32,11 @@
     <sys:String x:Key="Text.ClearSlotAttachmentsHint">Clear attachment choices on the filtered slots (use Auto)</sys:String>
     <sys:String x:Key="Text.SlotBatchHint">Applies to the slots shown by the filter</sys:String>
     <sys:String x:Key="Text.Loop">Loop</sys:String>
+    <sys:String x:Key="Text.SetLoopStart">Set Loop Start (A)</sys:String>
+    <sys:String x:Key="Text.SetLoopEnd">Set Loop End (B)</sys:String>
+    <sys:String x:Key="Text.ClearLoopRange">Clear A-B Range</sys:String>
+    <sys:String x:Key="Text.SetLoopStartHint">Start the playback range at the current time (I)</sys:String>
+    <sys:String x:Key="Text.SetLoopEndHint">End the playback range at the current time (O)</sys:String>
     <sys:String x:Key="Text.Save">Save</sys:String>
     <sys:String x:Key="Text.SaveAs">Save As</sys:String>
     <sys:String x:Key="Text.Screenshot">Screenshot</sys:String>
@@ -153,7 +158,7 @@
     <sys:String x:Key="Text.ExportAnimations">Animations</sys:String>
     <sys:String x:Key="Text.ExportAnimationsHint">All animations exports every animation of the selected layer in full, one sequence or file per animation named after the chosen file plus the animation name.</sys:String>
     <sys:String x:Key="Text.ExportRange">Range</sys:String>
-    <sys:String x:Key="Text.ExportRangeHint">Custom exports only the time range below of the current animation.</sys:String>
+    <sys:String x:Key="Text.ExportRangeHint">Custom exports only the time range below of the current animation; A-B range exports the playback range, or everything when none is set.</sys:String>
     <sys:String x:Key="Text.ExportRangeStart">Start (s)</sys:String>
     <sys:String x:Key="Text.ExportRangeEnd">End (s)</sys:String>
     <sys:String x:Key="Text.About">About SpineViewerWPF</sys:String>
@@ -177,6 +182,10 @@
     <sys:String x:Key="Text.ShowAxes">Show Axes</sys:String>
     <sys:String x:Key="Text.ShowAxesHint">Scene X (red) and Y (green) axes through the scene origin, and the selected layer's origin. Never written to screenshots or exports.</sys:String>
     <sys:String x:Key="Text.ShowExportFrame">Show Export Frame</sys:String>
+    <sys:String x:Key="Text.ShowBones">Show Bones</sys:String>
+    <sys:String x:Key="Text.ShowBonesHint">Draw each visible layer's bones from joint to tip. Never written to screenshots or exports.</sys:String>
+    <sys:String x:Key="Text.ShowBounds">Show Bounds</sys:String>
+    <sys:String x:Key="Text.ShowBoundsHint">Outline each visible layer's skeleton bounds for the current pose. Never written to screenshots or exports.</sys:String>
     <sys:String x:Key="Text.ShowExportFrameHint">With Fixed size export, outline the exported area around the scene origin and dim the rest. Never written to screenshots or exports.</sys:String>
     <sys:String x:Key="Text.CopyScreenshot">Copy Screenshot</sys:String>
     <sys:String x:Key="Text.CopyScreenshotHint">Copy the same image as Screenshot to the clipboard, with transparency for apps that accept PNG.</sys:String>

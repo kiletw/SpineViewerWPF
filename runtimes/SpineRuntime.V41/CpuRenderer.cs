@@ -323,7 +323,31 @@ internal static class CpuRenderer
 #endif
         }
 
-        return new PreviewSceneFrame(boundsX, boundsY, boundsWidth, boundsHeight, commands);
+        return new PreviewSceneFrame(boundsX, boundsY, boundsWidth, boundsHeight, commands, GetPreviewBones(skeleton));
+    }
+
+    // TASK-079: active bones' world joint and tip (joint + length along the bone's x axis).
+    private static PreviewBone[] GetPreviewBones(Skeleton skeleton)
+    {
+        var bones = new List<PreviewBone>();
+        foreach (var bone in skeleton.Bones)
+        {
+#if SPINE_V43
+            if (!bone.Active) continue;
+            var pose = bone.AppliedPose;
+            float x = pose.WorldX, y = pose.WorldY, a = pose.A, c = pose.C;
+#elif SPINE_LEGACY && (SPINE_RUNTIME_2108 || SPINE_RUNTIME_2125)
+            float x = bone.WorldX, y = bone.WorldY, a = bone.M00, c = bone.M10;
+#else
+#if !SPINE_LEGACY || SPINE_RUNTIME_3895 || SPINE_RUNTIME_4031
+            if (!bone.Active) continue;
+#endif
+            float x = bone.WorldX, y = bone.WorldY, a = bone.A, c = bone.C;
+#endif
+            var length = bone.Data.Length;
+            bones.Add(new PreviewBone(bone.Data.Name, x, y, x + length * a, y + length * c));
+        }
+        return bones.ToArray();
     }
 
     private static Pixel[] RasterizeScene(
