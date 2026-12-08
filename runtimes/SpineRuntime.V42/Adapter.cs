@@ -74,6 +74,7 @@ public sealed class Adapter : IRuntimeAdapter
         private LoadedAsset asset;
         private readonly Skeleton skeleton;
         private readonly AnimationStateData stateData;
+        private readonly SkinCombiner skins = new SkinCombiner();
 
         public RenderSession(LoadedAsset asset)
         {
@@ -95,7 +96,8 @@ public sealed class Adapter : IRuntimeAdapter
                 request.TrackAlpha,
                 false,
                 request.Slots,
-                PhysicsWarmupLoops: request.PhysicsWarmupLoops), cancellationToken);
+                PhysicsWarmupLoops: request.PhysicsWarmupLoops,
+                ExtraTracks: request.ExtraTracks), cancellationToken);
             CpuRenderer.Render(skeleton, request.Width, request.Height, request.OutputPath, request.Pma, request.Overwrite);
         }
 
@@ -111,7 +113,7 @@ public sealed class Adapter : IRuntimeAdapter
             cancellationToken.ThrowIfCancellationRequested();
             var skeleton = Pose(new FrameRenderRequest(
                 request.Animation, request.TimeSeconds, 1, 1, request.Pma, request.Skins, request.TrackAlpha, false, request.Slots,
-                PhysicsWarmupLoops: request.PhysicsWarmupLoops, Mix: request.Mix), cancellationToken);
+                PhysicsWarmupLoops: request.PhysicsWarmupLoops, Mix: request.Mix, ExtraTracks: request.ExtraTracks), cancellationToken);
             return CpuRenderer.BuildPreviewScene(skeleton, request.Pma);
         }
 
@@ -121,14 +123,12 @@ public sealed class Adapter : IRuntimeAdapter
             var animation = request.Animation == "" ? null
                 : loaded.Data.FindAnimation(request.Animation)
                     ?? throw new InvalidDataException($"Animation not found: {request.Animation}");
-            if (request.Skins.Count > 1)
-                throw new NotSupportedException("This vertical slice supports at most one skin.");
 
             skeleton.Skin = null;
             skeleton.SetToSetupPose();
-            if (request.Skins.Count == 1)
+            if (request.Skins.Count > 0)
             {
-                skeleton.SetSkin(request.Skins[0]);
+                skins.Apply(skeleton, request.Skins);
                 skeleton.SetSlotsToSetupPose();
             }
 
@@ -145,7 +145,9 @@ public sealed class Adapter : IRuntimeAdapter
             // animation then mixes in from it over the mix duration.
             var mixFrom = MixSource(loaded, request.Mix);
             var first = mixFrom ?? animation;
-            state.SetAnimation(0, first, mixFrom is not null).Alpha = request.TrackAlpha;
+            var firstLoops = mixFrom is not null || Loops(first, request);
+            state.SetAnimation(0, first, firstLoops).Alpha = request.TrackAlpha;
+            SetExtraTracks(state, loaded, request);
             if (skeleton.PhysicsConstraints.Count == 0)
             {
                 if (mixFrom is not null)
@@ -168,14 +170,19 @@ public sealed class Adapter : IRuntimeAdapter
                 state.Apply(skeleton);
                 skeleton.UpdateWorldTransform(Skeleton.Physics.Reset);
 
-                // TASK-072: warm-up plays whole loops so physics settles, then
-                // restarts the first animation at time 0 with the physics state kept.
-                var warmup = request.PhysicsWarmupLoops > 0 ? request.PhysicsWarmupLoops * first.Duration : 0;
+                // TASK-072: warm-up plays whole loops of the longest track so physics
+                // settles, then restarts every track at time 0 with the physics state kept.
+                var length = first.Duration;
+                foreach (var track in request.ExtraTracks ?? [])
+                    length = Math.Max(length, loaded.Data.FindAnimation(track.Animation).Duration);
+                var warmup = request.PhysicsWarmupLoops > 0 ? request.PhysicsWarmupLoops * length : 0;
                 if (warmup > 0)
                 {
                     state.SetAnimation(0, first, true).Alpha = request.TrackAlpha;
+                    SetExtraTracks(state, loaded, request, warmup: true);
                     Replay(state, warmup, cancellationToken);
-                    state.SetAnimation(0, first, mixFrom is not null).Alpha = request.TrackAlpha;
+                    state.SetAnimation(0, first, firstLoops).Alpha = request.TrackAlpha;
+                    SetExtraTracks(state, loaded, request);
                     state.Apply(skeleton);
                     skeleton.UpdateWorldTransform(Skeleton.Physics.Pose);
                 }
@@ -190,6 +197,30 @@ public sealed class Adapter : IRuntimeAdapter
             }
             ApplySlotDisplaySettings(skeleton, request.Slots);
             return skeleton;
+        }
+
+        // TASK-084: without extra tracks the animation holds its end pose. With them,
+        // one shorter than the request time loops under or over the longer ones.
+        private static bool Loops(Animation animation, FrameRenderRequest request) =>
+            request.ExtraTracks is { Count: > 0 }
+            && (animation.Duration == 0 || request.Mix is not null || request.TimeSeconds > animation.Duration);
+
+        private static void SetExtraTracks(AnimationState state, LoadedAsset loaded, FrameRenderRequest request, bool warmup = false)
+        {
+            for (var index = 0; index < (request.ExtraTracks?.Count ?? 0); index++)
+            {
+                var track = request.ExtraTracks[index];
+                var animation = loaded.Data.FindAnimation(track.Animation)
+                    ?? throw new InvalidDataException($"Animation not found: {track.Animation}");
+                state.SetAnimation(index + 1, animation, warmup || Loops(animation, request)).Alpha = (float)track.Alpha;
+            }
+        }
+
+        // Moves the extra tracks to a time, for a mix that starts there.
+        private static void SeekExtraTracks(AnimationState state, FrameRenderRequest request, float time)
+        {
+            for (var index = 0; index < (request.ExtraTracks?.Count ?? 0); index++)
+                state.GetCurrent(index + 1).TrackTime = time;
         }
 
         // Steps animation and physics together at about 60 Hz.
@@ -219,10 +250,11 @@ public sealed class Adapter : IRuntimeAdapter
         private void MixInto(AnimationState state, Animation animation, FrameRenderRequest request)
         {
             stateData.DefaultMix = request.Mix.DurationSeconds;
-            var entry = state.SetAnimation(0, animation, false);
+            var entry = state.SetAnimation(0, animation, Loops(animation, request));
             stateData.DefaultMix = 0;
             entry.Alpha = request.TrackAlpha;
             entry.TrackTime = Math.Max(0, request.TimeSeconds - request.Mix.ElapsedSeconds);
+            SeekExtraTracks(state, request, entry.TrackTime);
         }
 
         private static void ApplySlotDisplaySettings(Skeleton skeleton, IReadOnlyList<SlotDisplayDocument> settings)

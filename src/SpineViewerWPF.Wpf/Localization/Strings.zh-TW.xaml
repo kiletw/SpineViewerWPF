@@ -33,6 +33,11 @@
     <sys:String x:Key="Text.ClearSlotAttachmentsHint">清除篩選出的插槽的附件選擇（改回自動）</sys:String>
     <sys:String x:Key="Text.SlotBatchHint">套用到篩選後顯示的插槽</sys:String>
     <sys:String x:Key="Text.Loop">循環</sys:String>
+    <sys:String x:Key="Text.SetLoopStart">設定循環起點（A）</sys:String>
+    <sys:String x:Key="Text.SetLoopEnd">設定循環終點（B）</sys:String>
+    <sys:String x:Key="Text.ClearLoopRange">清除 A-B 區間</sys:String>
+    <sys:String x:Key="Text.SetLoopStartHint">以目前時間作為播放區間的起點（I）</sys:String>
+    <sys:String x:Key="Text.SetLoopEndHint">以目前時間作為播放區間的終點（O）</sys:String>
     <sys:String x:Key="Text.Save">儲存</sys:String>
     <sys:String x:Key="Text.SaveAs">另存新檔</sys:String>
     <sys:String x:Key="Text.Screenshot">截圖</sys:String>
@@ -86,6 +91,15 @@
     <sys:String x:Key="Text.Transform">變換</sys:String>
     <sys:String x:Key="Text.Slots">插槽</sys:String>
     <sys:String x:Key="Text.Skin">皮膚</sys:String>
+    <sys:String x:Key="Text.CombineSkins">組合皮膚</sys:String>
+    <sys:String x:Key="Text.ExtraTracks">額外軌道</sys:String>
+    <sys:String x:Key="Text.ExtraTracksHint">在選取的動畫上疊加其他動畫，例如一邊走路一邊揮手。兩條軌道動到同一部位時，後面的軌道優先。時間軸以最長的軌道為準，較短的會循環。</sys:String>
+    <sys:String x:Key="Text.AddTrack">新增軌道</sys:String>
+    <sys:String x:Key="Text.RemoveTrack">移除這條軌道</sys:String>
+    <sys:String x:Key="Text.ExtraTrackAlpha">軌道強度（0 到 1）</sys:String>
+    <sys:String x:Key="Text.CombineSkinsHint">同時顯示多個皮膚。兩個皮膚用到同一個插槽時，以最後勾選的為準。</sys:String>
+    <sys:String x:Key="Text.ClearExtraSkins">清除</sys:String>
+    <sys:String x:Key="Text.FilterSkins">篩選皮膚</sys:String>
     <sys:String x:Key="Text.FilterAnimations">篩選動畫</sys:String>
     <sys:String x:Key="Text.FilterSlots">篩選插槽</sys:String>
     <sys:String x:Key="Text.Attachment">附件</sys:String>
@@ -113,6 +127,7 @@
     <sys:String x:Key="Text.TrackAlphaHint">動畫混合權重；要淡出整個模型請用圖層不透明度。</sys:String>
     <sys:String x:Key="Text.Pma">預乘 Alpha (PMA)</sys:String>
     <sys:String x:Key="Text.Viewport">檢視區</sys:String>
+    <sys:String x:Key="Text.AssetViewport">素材檢視區</sys:String>
     <sys:String x:Key="Text.Channel">顯示通道</sys:String>
     <sys:String x:Key="Text.Background">背景</sys:String>
     <sys:String x:Key="Text.Theme">佈景主題</sys:String>
@@ -131,7 +146,7 @@
     <sys:String x:Key="Text.ThemeLight">淺色</sys:String>
     <sys:String x:Key="Text.ExportSettings">匯出</sys:String>
     <sys:String x:Key="Text.ExportFormat">格式</sys:String>
-    <sys:String x:Key="Text.ExportFormatHint">GIF、WebP、APNG 與 MP4 會用 FFmpeg 從 PNG 幀編碼。</sys:String>
+    <sys:String x:Key="Text.ExportFormatHint">GIF、WebP、APNG 與 MP4 會用 FFmpeg 從 PNG 幀編碼。精靈圖會輸出一張 PNG 網格圖，以及記錄每幀位置的 .sheet.json。</sys:String>
     <sys:String x:Key="Text.VideoBackground">背景</sys:String>
     <sys:String x:Key="Text.VideoBackgroundHint">MP4 不支援透明，畫面會合成在這個 #RRGGBB 顏色上。</sys:String>
     <sys:String x:Key="Text.Ffmpeg">FFmpeg</sys:String>
@@ -143,6 +158,7 @@
     <sys:String x:Key="Text.ExportGifFilter">GIF 動畫 (*.gif)|*.gif</sys:String>
     <sys:String x:Key="Text.ExportWebPFilter">WebP 動畫 (*.webp)|*.webp</sys:String>
     <sys:String x:Key="Text.ExportApngFilter">PNG 動畫 (*.png)|*.png</sys:String>
+    <sys:String x:Key="Text.ExportSpriteSheetFilter">精靈圖 (*.png)|*.png</sys:String>
     <sys:String x:Key="Text.ExportMp4Filter">MP4 影片 (*.mp4)|*.mp4</sys:String>
     <sys:String x:Key="Text.ExportSize">尺寸</sys:String>
     <sys:String x:Key="Text.ExportSizeHint">「自動適配」依所有幀的動畫內容決定輸出尺寸；「固定尺寸」使用下方的寬高。</sys:String>
@@ -154,7 +170,7 @@
     <sys:String x:Key="Text.ExportAnimations">動畫</sys:String>
     <sys:String x:Key="Text.ExportAnimationsHint">「所有動畫」會完整匯出選取圖層的每個動畫，每個動畫一組序列或一個檔案，檔名為選擇的檔名加上動畫名稱。</sys:String>
     <sys:String x:Key="Text.ExportRange">範圍</sys:String>
-    <sys:String x:Key="Text.ExportRangeHint">「自訂」只匯出目前動畫在下方時間範圍內的部分。</sys:String>
+    <sys:String x:Key="Text.ExportRangeHint">「自訂」只匯出目前動畫在下方時間範圍內的部分；「A-B 區間」匯出播放區間，沒有設定區間時匯出整段。</sys:String>
     <sys:String x:Key="Text.ExportRangeStart">開始（秒）</sys:String>
     <sys:String x:Key="Text.ExportRangeEnd">結束（秒）</sys:String>
     <sys:String x:Key="Text.About">關於 SpineViewerWPF</sys:String>
@@ -178,6 +194,10 @@
     <sys:String x:Key="Text.ShowAxes">顯示座標軸</sys:String>
     <sys:String x:Key="Text.ShowAxesHint">顯示通過場景原點的 X 軸（紅）與 Y 軸（綠），以及選取圖層的原點。不會寫入截圖或匯出。</sys:String>
     <sys:String x:Key="Text.ShowExportFrame">顯示匯出範圍</sys:String>
+    <sys:String x:Key="Text.ShowBones">顯示骨骼</sys:String>
+    <sys:String x:Key="Text.ShowBonesHint">為每個可見圖層畫出骨骼（從關節到骨骼末端）。不會寫入截圖或匯出。</sys:String>
+    <sys:String x:Key="Text.ShowBounds">顯示邊界</sys:String>
+    <sys:String x:Key="Text.ShowBoundsHint">框出每個可見圖層目前姿勢的骨架邊界。不會寫入截圖或匯出。</sys:String>
     <sys:String x:Key="Text.ShowExportFrameHint">在「固定尺寸」匯出時，框出以場景原點為中心的匯出範圍，並讓範圍外變暗。不會寫入截圖或匯出。</sys:String>
     <sys:String x:Key="Text.CopyScreenshot">複製截圖</sys:String>
     <sys:String x:Key="Text.CopyScreenshotHint">把與「截圖」相同的圖片複製到剪貼簿；支援 PNG 的程式可保留透明。</sys:String>
@@ -280,6 +300,7 @@
     <sys:String x:Key="Status.ViewportFitted">已符合視窗</sys:String>
     <sys:String x:Key="Status.WorkspaceOpenedInInteraction">已在 1 次操作內開啟工作區</sys:String>
     <sys:String x:Key="Summary.AutoFit">自動適配 · {0:0.##}× · 邊距 {1}px</sys:String>
+    <sys:String x:Key="Summary.SpriteSheet">{0} × {1} · {2} 欄 × {3} 列，每格 {4} × {5}</sys:String>
     <sys:String x:Key="Status.Warning">{0} 個警告</sys:String>
     <sys:String x:Key="Status.Warnings">{0} 個警告</sys:String>
     <sys:String x:Key="Status.Error">{0} 個錯誤</sys:String>
@@ -290,6 +311,10 @@
     <sys:String x:Key="Status.Slots">{0} 個插槽</sys:String>
     <sys:String x:Key="Status.AddedLayer">已新增 {0} 個圖層</sys:String>
     <sys:String x:Key="Status.AddedLayers">已新增 {0} 個圖層</sys:String>
+    <sys:String x:Key="Status.NotAdded"> · {0} 個未加入</sys:String>
+    <sys:String x:Key="Status.LayerOperationBusy">未加入：另一個圖層操作仍在進行</sys:String>
+    <sys:String x:Key="Status.BrowserDetailsStopped">已停止讀取詳細資料：有 {0} 個檔案一直讀不完。</sys:String>
+    <sys:String x:Key="Browser.TimedOut">未讀取：超過 {0:0.#} 秒</sys:String>
     <sys:String x:Key="State.Empty.Title">尚未開啟素材</sys:String>
     <sys:String x:Key="State.Empty.Detail">把 skeleton 拖到這裡，或選擇「開啟素材」。</sys:String>
     <sys:String x:Key="State.Loading.Title">正在開啟素材</sys:String>
@@ -311,11 +336,15 @@
     <sys:String x:Key="Option.Light">淺色</sys:String>
     <sys:String x:Key="Option.Custom">自訂</sys:String>
     <sys:String x:Key="Option.PNGsequence">PNG 序列</sys:String>
+    <sys:String x:Key="Option.Spritesheet">精靈圖</sys:String>
     <sys:String x:Key="Option.Autofit">自動適配</sys:String>
     <sys:String x:Key="Option.Fixedsize">固定尺寸</sys:String>
     <sys:String x:Key="Option.Current">目前動畫</sys:String>
     <sys:String x:Key="Option.Allanimations">所有動畫</sys:String>
     <sys:String x:Key="Option.Full">完整</sys:String>
+    <sys:String x:Key="Option.A-Brange">A-B 區間</sys:String>
+    <sys:String x:Key="Status.LoopStartTooLate">A 點必須在動畫結尾之前</sys:String>
+    <sys:String x:Key="Status.LoopEndTooEarly">B 點必須在動畫開頭之後</sys:String>
     <sys:String x:Key="Option.ScopeAll">全部</sys:String>
     <sys:String x:Key="Option.ScopeTransform">變換</sys:String>
     <sys:String x:Key="Option.ScopeRender">渲染</sys:String>

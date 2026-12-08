@@ -109,7 +109,7 @@ packages; the external products are interaction and hierarchy references only.
 - wallpaper mode
 - embedded MCP controls
 - attachment transforms, creation, deletion, and source writing
-- multi-track animation, Physics controls, and Runtime-neutral debug geometry
+- Physics controls
 - expanded theme library beyond the built-in Dark/Light pair
 - runtime language switcher and translated resource sets
 - writing changes back to Spine JSON or binary source files

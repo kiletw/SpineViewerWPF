@@ -74,6 +74,13 @@ if ([BitConverter]::ToString([IO.File]::ReadAllBytes($first)[0..7]).Replace('-',
 if ($LASTEXITCODE -ne 0) { throw 'PMA render failed.' }
 if ((Get-FileHash -LiteralPath $pma -Algorithm SHA256).Hash -ne $firstHash) { throw 'Opaque PMA baseline changed.' }
 
+# Repeated options: the same skin and animation again change nothing, and an unknown track is an error.
+& dotnet run --project $project -c Release --no-build -- render $skeleton --atlas $atlas --runtime 4.1 --animation move --time 0.5 --width 64 --height 64 --output $pma --overwrite --skin default --skin default --track move --track move | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Render with repeated skins and tracks failed.' }
+if ((Get-FileHash -LiteralPath $pma -Algorithm SHA256).Hash -ne $firstHash) { throw 'Repeated skins or tracks changed the baseline.' }
+& cmd /c "dotnet run --project `"$project`" -c Release --no-build -- render `"$skeleton`" --atlas `"$atlas`" --animation move --time 0.5 --output `"$pma`" --overwrite --track missing >nul 2>nul"
+if ($LASTEXITCODE -ne 6) { throw "An unknown track exited with $LASTEXITCODE instead of 6." }
+
 $v40InspectJson = & dotnet run --project $project -c Release --no-build -- inspect $v40Skeleton --atlas $v40Atlas --runtime 4.0 --format json
 if ($LASTEXITCODE -ne 0) { throw '4.0 inspect failed.' }
 $v40Inspect = $v40InspectJson | ConvertFrom-Json

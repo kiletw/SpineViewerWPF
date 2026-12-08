@@ -15,7 +15,7 @@ Runtime 版本匯出的檔案。
   renderer。
 - 可透過檔案對話框或拖放開啟 JSON／binary skeleton，自動尋找 atlas，找不到
   時可手動指定。
-- 提供動畫／Skin、播放速度、預覽 FPS、平移／縮放／Fit、多場景圖層、
+- 提供動畫（可疊加多條軌道）／Skin（可組合多個）、播放速度、預覽 FPS、平移／縮放／Fit、多場景圖層、
   Dark／Light theme 與 GPU／CPU 效能狀態。
 - 無動畫資產顯示 setup pose；仍可選 Skin、建立圖層、儲存 sidecar、截圖及
   匯出單幀靜態 PNG。

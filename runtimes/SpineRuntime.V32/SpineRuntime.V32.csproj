@@ -3,7 +3,7 @@
   <ItemGroup>
     <Compile Include="src/*.cs" /><Compile Include="src/Attachments/*.cs" />
     <Compile Include="src/Collections/*.cs" />
-    <Compile Include="../SpineRuntime.Legacy/Adapter.cs" Link="Adapter.cs" /><Compile Include="../SpineRuntime.V41/CpuRenderer.cs" Link="CpuRenderer.cs" /><Compile Include="../SpineRuntime.V41/PngReader.cs" Link="PngReader.cs" /><Compile Include="../SpineRuntime.V41/PngWriter.cs" Link="PngWriter.cs" />
+    <Compile Include="../SpineRuntime.Legacy/Adapter.cs" Link="Adapter.cs" /><Compile Include="../SpineRuntime.V41/CpuRenderer.cs" Link="CpuRenderer.cs" /><Compile Include="../SpineRuntime.V41/PngReader.cs" Link="PngReader.cs" /><Compile Include="../SpineRuntime.V41/PngWriter.cs" Link="PngWriter.cs" /><Compile Include="../SpineRuntime.V41/SkinCombiner.cs" Link="SkinCombiner.cs" />
     <ProjectReference Include="../../src/SpineViewerWPF.Application/SpineViewerWPF.Application.csproj" />
   </ItemGroup>
 </Project>

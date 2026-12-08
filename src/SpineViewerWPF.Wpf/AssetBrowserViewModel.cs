@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using SpineViewerWPF.Application;
+using SpineViewerWPF.Core;
 
 namespace SpineViewerWPF.Wpf;
 
@@ -12,10 +13,15 @@ namespace SpineViewerWPF.Wpf;
 // load only for rows the list actually shows (the first read of an item's
 // Detail queues it), one file at a time, and are cached by path and last write
 // time so rescans and the subfolder toggle reuse them; Refresh clears the cache.
+// A file that does not finish in DetailTimeout is marked and skipped (TASK-082).
 // Adding to the scene goes through the Shell's Add layer path.
 public sealed class AssetBrowserViewModel : INotifyPropertyChanged, IDisposable
 {
-    private readonly AssetService? assetService;
+    // Runtime parsers cannot be interrupted, so a file that stalls one keeps its
+    // thread. With this many still running, details wait for one to return and
+    // stop if none does within DetailTimeout.
+    private const int MaxStalledDetails = 2;
+    private readonly Func<string, CancellationToken, InspectResult>? inspect;
     private readonly UserSettingsStore settings;
     private readonly Func<string?> chooseFolder;
     private readonly Func<IReadOnlyList<string>, Task> addToScene;
@@ -33,15 +39,19 @@ public sealed class AssetBrowserViewModel : INotifyPropertyChanged, IDisposable
     private readonly object detailGate = new();
     private int scanGeneration;
     private bool detailsRunning;
+    private readonly List<Task> stalledDetails = [];
 
     internal AssetBrowserViewModel(
         AssetService? assetService,
         UserSettingsStore settings,
         Func<string?> chooseFolder,
         Func<IReadOnlyList<string>, Task> addToScene,
-        Func<string, Task> openAsset)
+        Func<string, Task> openAsset,
+        Func<string, CancellationToken, InspectResult>? inspect = null)
     {
-        this.assetService = assetService;
+        this.inspect = inspect;
+        if (inspect is null && assetService is not null)
+            this.inspect = (path, cancellationToken) => assetService.Inspect(path, null, null, cancellationToken);
         this.settings = settings;
         this.chooseFolder = chooseFolder;
         this.addToScene = addToScene;
@@ -56,6 +66,8 @@ public sealed class AssetBrowserViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    internal TimeSpan DetailTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
     public ICommand ChooseFolderCommand { get; }
     public ICommand RefreshCommand { get; }
@@ -171,7 +183,7 @@ public sealed class AssetBrowserViewModel : INotifyPropertyChanged, IDisposable
         catch (OperationCanceledException)
         {
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception exception)
         {
             if (cancellation.IsCancellationRequested) return;
             Items = [];
@@ -190,7 +202,15 @@ public sealed class AssetBrowserViewModel : INotifyPropertyChanged, IDisposable
     // Background Runtime/animation details for requested rows (tests await it).
     public Task DetailsTask { get; private set; } = Task.CompletedTask;
 
-    public void Dispose() => scanCancellation?.Cancel();
+    public void Dispose()
+    {
+        lock (detailGate)
+        {
+            scanGeneration++;
+            pendingDetails.Clear();
+        }
+        scanCancellation?.Cancel();
+    }
 
     private void Refresh()
     {
@@ -224,7 +244,7 @@ public sealed class AssetBrowserViewModel : INotifyPropertyChanged, IDisposable
     // Called from AssetBrowserItem.Detail the first time a row reads it.
     private void RequestDetail(AssetBrowserItem item)
     {
-        if (assetService is null) return;
+        if (inspect is null) return;
         lock (detailGate)
         {
             if (item.Generation != scanGeneration) return;
@@ -232,30 +252,47 @@ public sealed class AssetBrowserViewModel : INotifyPropertyChanged, IDisposable
             if (detailsRunning) return;
             detailsRunning = true;
         }
-        DetailsTask = LoadDetailsAsync(item.Generation, scanCancellation?.Token ?? CancellationToken.None);
+        DetailsTask = LoadDetailsAsync();
     }
 
-    private async Task LoadDetailsAsync(int generation, CancellationToken cancellationToken)
+    // Runs until the queue is empty. A new scan empties the queue and cancels the
+    // file being read, and the same loop continues with the new scan's rows.
+    private async Task LoadDetailsAsync()
     {
         // Leave the property getter that requested the first item before working.
         await Task.Yield();
         while (true)
         {
+            if (!await HasRoomForDetailAsync())
+            {
+                lock (detailGate)
+                {
+                    detailsRunning = false;
+                    if (pendingDetails.Count == 0) return;
+                    pendingDetails.Clear();
+                }
+                Status = Localized.Format("Status.BrowserDetailsStopped", "Details stopped: {0} files did not finish reading.", MaxStalledDetails);
+                return;
+            }
             AssetBrowserItem item;
+            CancellationToken scanToken;
             lock (detailGate)
             {
-                if (generation != scanGeneration || cancellationToken.IsCancellationRequested || pendingDetails.Count == 0)
+                if (pendingDetails.Count == 0)
                 {
                     detailsRunning = false;
                     return;
                 }
                 item = pendingDetails.Dequeue();
+                scanToken = scanCancellation?.Token ?? CancellationToken.None;
             }
             string detail;
             bool problem;
+            var limit = CancellationTokenSource.CreateLinkedTokenSource(scanToken);
+            var work = Task.Run(() => inspect!(item.Path, limit.Token));
             try
             {
-                var inspection = await Task.Run(() => assetService!.Inspect(item.Path, null, null, cancellationToken), cancellationToken);
+                var inspection = await work.WaitAsync(DetailTimeout, scanToken);
                 var animations = inspection.Animations.Count;
                 // Formatted after the await so localized text is read on the UI thread.
                 detail = $"{inspection.Runtime.DetectedExportVersion ?? inspection.Runtime.SelectedLine} · " +
@@ -266,18 +303,60 @@ public sealed class AssetBrowserViewModel : INotifyPropertyChanged, IDisposable
                             : Localized.Format("Browser.Animations", "{0} animations", animations));
                 problem = !inspection.Success;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (scanToken.IsCancellationRequested)
             {
-                lock (detailGate) detailsRunning = false;
-                return;
+                Abandon(work, limit);
+                continue;
+            }
+            catch (TimeoutException) when (!work.IsCompleted)
+            {
+                Abandon(work, limit);
+                detail = Localized.Format("Browser.TimedOut", "Not read: took longer than {0:0.#} s", DetailTimeout.TotalSeconds);
+                problem = true;
             }
             catch (Exception exception)
             {
                 detail = exception.Message;
                 problem = true;
             }
+            if (work.IsCompleted) limit.Dispose();
             lock (detailGate) detailCache[item.Path] = new CachedDetail(item.LastWrite, detail, problem);
             item.SetDetail(detail, problem);
+        }
+    }
+
+    private async Task<bool> HasRoomForDetailAsync()
+    {
+        Task[] running;
+        lock (detailGate)
+        {
+            stalledDetails.RemoveAll(task => task.IsCompleted);
+            if (pendingDetails.Count == 0 || stalledDetails.Count < MaxStalledDetails) return true;
+            running = stalledDetails.ToArray();
+        }
+        try
+        {
+            await Task.WhenAny(running).WaitAsync(DetailTimeout);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+    }
+
+    // Stops waiting for a file; it counts as stalled until its parser returns.
+    private void Abandon(Task work, CancellationTokenSource limit)
+    {
+        limit.Cancel();
+        lock (detailGate) stalledDetails.Add(FinishAsync());
+
+        async Task FinishAsync()
+        {
+            await Task.WhenAny(work).ConfigureAwait(false);
+            // Observe a late failure; finished entries are dropped by the next check.
+            _ = work.Exception;
+            limit.Dispose();
         }
     }
 

@@ -44,13 +44,15 @@ public sealed class AssetRenderSession : IDisposable
         CancellationToken cancellationToken = default,
         float trackAlpha = 1,
         IReadOnlyList<SlotDisplayDocument>? slots = null,
-        int physicsWarmupLoops = 0)
+        int physicsWarmupLoops = 0,
+        IReadOnlyList<AnimationTrackDocument>? extraTracks = null)
     {
         if (animation is null || animation.Length > 0 && string.IsNullOrWhiteSpace(animation))
             throw new ArgumentException("Animation must be a name or an empty setup-pose selection.");
         if (!float.IsFinite(timeSeconds) || timeSeconds < 0) throw new ArgumentOutOfRangeException(nameof(timeSeconds));
         if (!float.IsFinite(trackAlpha) || trackAlpha is < 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(trackAlpha), "Track alpha must be between 0 and 1.");
+        AssetService.ValidateExtraTracks(extraTracks);
         if (width is < 1 or > 16384 || height is < 1 or > 16384
             || (long)width * height > AssetService.MaxFramePixels)
             throw new ArgumentOutOfRangeException(
@@ -65,7 +67,7 @@ public sealed class AssetRenderSession : IDisposable
             if (File.Exists(output) && !overwrite) throw new IOException($"Output exists: {output}");
             Directory.CreateDirectory(Path.GetDirectoryName(output) ?? ".");
             session.Render(
-                new RenderRequest(skeletonPath, atlasPath, animation, timeSeconds, width, height, output, overwrite, pma, skins, trackAlpha, slots, physicsWarmupLoops),
+                new RenderRequest(skeletonPath, atlasPath, animation, timeSeconds, width, height, output, overwrite, pma, skins, trackAlpha, slots, physicsWarmupLoops, extraTracks),
                 cancellationToken);
         }
         return output;
@@ -84,13 +86,15 @@ public sealed class AssetRenderSession : IDisposable
         IReadOnlyList<SlotDisplayDocument>? slots = null,
         RenderCamera? camera = null,
         int physicsWarmupLoops = 0,
-        AnimationMix? mix = null)
+        AnimationMix? mix = null,
+        IReadOnlyList<AnimationTrackDocument>? extraTracks = null)
     {
         if (animation is null || animation.Length > 0 && string.IsNullOrWhiteSpace(animation))
             throw new ArgumentException("Animation must be a name or an empty setup-pose selection.");
         if (!float.IsFinite(timeSeconds) || timeSeconds < 0) throw new ArgumentOutOfRangeException(nameof(timeSeconds));
         if (!float.IsFinite(trackAlpha) || trackAlpha is < 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(trackAlpha), "Track alpha must be between 0 and 1.");
+        AssetService.ValidateExtraTracks(extraTracks);
         if (camera is not null && (!float.IsFinite(camera.CenterX) || !float.IsFinite(camera.CenterY)
             || !float.IsFinite(camera.Scale) || camera.Scale <= 0))
             throw new ArgumentOutOfRangeException(nameof(camera), "Camera center must be finite and scale must be positive.");
@@ -102,7 +106,7 @@ public sealed class AssetRenderSession : IDisposable
             ObjectDisposedException.ThrowIf(disposed, this);
             cancellationToken.ThrowIfCancellationRequested();
             return session.RenderFrame(
-                new FrameRenderRequest(animation, timeSeconds, width, height, pma, skins, trackAlpha, linearFiltering, slots, camera, physicsWarmupLoops, ValidMix(mix)),
+                new FrameRenderRequest(animation, timeSeconds, width, height, pma, skins, trackAlpha, linearFiltering, slots, camera, physicsWarmupLoops, ValidMix(mix), extraTracks),
                 cancellationToken);
         }
     }
@@ -116,20 +120,22 @@ public sealed class AssetRenderSession : IDisposable
         float trackAlpha = 1,
         IReadOnlyList<SlotDisplayDocument>? slots = null,
         int physicsWarmupLoops = 0,
-        AnimationMix? mix = null)
+        AnimationMix? mix = null,
+        IReadOnlyList<AnimationTrackDocument>? extraTracks = null)
     {
         if (animation is null || animation.Length > 0 && string.IsNullOrWhiteSpace(animation))
             throw new ArgumentException("Animation must be a name or an empty setup-pose selection.");
         if (!float.IsFinite(timeSeconds) || timeSeconds < 0) throw new ArgumentOutOfRangeException(nameof(timeSeconds));
         if (!float.IsFinite(trackAlpha) || trackAlpha is < 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(trackAlpha), "Track alpha must be between 0 and 1.");
+        AssetService.ValidateExtraTracks(extraTracks);
 
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             cancellationToken.ThrowIfCancellationRequested();
             return session.RenderScene(
-                new PreviewSceneRequest(animation, timeSeconds, pma, skins, trackAlpha, slots, physicsWarmupLoops, ValidMix(mix)),
+                new PreviewSceneRequest(animation, timeSeconds, pma, skins, trackAlpha, slots, physicsWarmupLoops, ValidMix(mix), extraTracks),
                 cancellationToken);
         }
     }
@@ -163,6 +169,7 @@ public sealed class AssetService
     internal const float MaxExportScale = 16f;
     internal const int MaxExportMargin = 1024;
     internal const int MaxPhysicsWarmupLoops = 10;
+    public const int MaxExtraTracks = 7;
 
     private readonly IReadOnlyList<IRuntimeAdapter> runtimes;
 
@@ -205,11 +212,12 @@ public sealed class AssetService
         IReadOnlyList<string> skins,
         CancellationToken cancellationToken = default,
         float trackAlpha = 1,
-        IReadOnlyList<SlotDisplayDocument>? slots = null)
+        IReadOnlyList<SlotDisplayDocument>? slots = null,
+        IReadOnlyList<AnimationTrackDocument>? extraTracks = null)
     {
         var opened = OpenRenderSession(skeletonPath, atlasPath, runtimeOverride, cancellationToken);
         using (opened.Session)
-            return opened.Session.Render(animation, timeSeconds, width, height, outputPath, overwrite, pma, skins, cancellationToken, trackAlpha, slots);
+            return opened.Session.Render(animation, timeSeconds, width, height, outputPath, overwrite, pma, skins, cancellationToken, trackAlpha, slots, extraTracks: extraTracks);
     }
 
     public (InspectResult Inspection, AssetRenderSession Session) OpenRenderSession(
@@ -257,7 +265,8 @@ public sealed class AssetService
                 request.Skins ?? [],
                 cancellationToken,
                 request.TrackAlpha,
-                request.Slots);
+                request.Slots,
+                request.ExtraTracks);
         }
         return outputs;
     }
@@ -302,6 +311,111 @@ public sealed class AssetService
         CancellationToken cancellationToken = default,
         IProgress<AnimationExportProgress>? progress = null)
     {
+        ValidateExport(request);
+        var frameCount = FrameCount(request);
+        var directory = Path.GetFullPath(request.OutputDirectory);
+        var outputs = SequenceOutputs(request, frameCount);
+        if (!request.Overwrite)
+        {
+            var existing = outputs.FirstOrDefault(File.Exists);
+            if (existing is not null) throw new IOException($"Output exists: {existing}");
+        }
+
+        Directory.CreateDirectory(directory);
+        var created = new List<string>(frameCount);
+        progress?.Report(new AnimationExportProgress(0, frameCount));
+        try
+        {
+            var (outputWidth, outputHeight) = RenderFrames(request, frameCount, (index, frame) =>
+            {
+                PngFrameWriter.Write(outputs[index], frame, request.Overwrite);
+                created.Add(outputs[index]);
+                progress?.Report(new AnimationExportProgress(index + 1, frameCount));
+            }, cancellationToken);
+            return new AnimationExportResult(outputs, frameCount, request.DurationSeconds, outputWidth, outputHeight);
+        }
+        catch
+        {
+            if (!request.Overwrite)
+                foreach (var output in created) TryDelete(output);
+            throw;
+        }
+    }
+
+    // TASK-081: the same frames as Export in one PNG grid, described by a JSON file
+    // beside it. The JSON is named "<name>.sheet.json" so a sheet saved next to a
+    // Spine JSON skeleton never replaces it. Nothing is written until every frame
+    // has rendered.
+    public SpriteSheetResult ExportSpriteSheet(
+        AnimationExportRequest request,
+        string outputPath,
+        bool overwrite,
+        CancellationToken cancellationToken = default,
+        IProgress<AnimationExportProgress>? progress = null)
+    {
+        ValidateExport(request);
+        if (string.IsNullOrWhiteSpace(outputPath)) throw new ArgumentException("Output path is required.", nameof(outputPath));
+        var image = Path.GetFullPath(outputPath);
+        var data = SpriteSheetDataPath(image);
+        if (!overwrite && new[] { image, data }.FirstOrDefault(File.Exists) is { } existing)
+            throw new IOException($"Output exists: {existing}");
+
+        var frameCount = FrameCount(request);
+        SpriteSheet? sheet = null;
+        progress?.Report(new AnimationExportProgress(0, frameCount));
+        RenderFrames(request, frameCount, (index, frame) =>
+        {
+            sheet ??= SpriteSheet.Create(frame.Width, frame.Height, frameCount, MaxFramePixels);
+            sheet.Place(index, frame);
+            progress?.Report(new AnimationExportProgress(index + 1, frameCount));
+        }, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        Directory.CreateDirectory(Path.GetDirectoryName(image) ?? ".");
+        var temporary = $"{image}.{Guid.NewGuid():N}";
+        var temporaryImage = temporary + ".png.tmp";
+        var temporaryData = temporary + ".json.tmp";
+        try
+        {
+            PngFrameWriter.Write(temporaryImage, sheet!.ToFrame(), false);
+            File.WriteAllBytes(temporaryData, sheet.ToJson(Path.GetFileNameWithoutExtension(image), Path.GetFileName(image), request.FramesPerSecond));
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporaryImage, image, overwrite);
+            try
+            {
+                File.Move(temporaryData, data, overwrite);
+            }
+            catch
+            {
+                if (!overwrite) TryDelete(image);
+                throw;
+            }
+        }
+        finally
+        {
+            TryDelete(temporaryImage);
+            TryDelete(temporaryData);
+        }
+        return new SpriteSheetResult(
+            image, data, frameCount, sheet.FrameWidth, sheet.FrameHeight, sheet.Columns, sheet.Rows, sheet.Width, sheet.Height);
+    }
+
+    private static string SpriteSheetDataPath(string imagePath) => Path.ChangeExtension(imagePath, ".sheet.json");
+
+    private (int Width, int Height) RenderFrames(
+        AnimationExportRequest request,
+        int frameCount,
+        Action<int, RenderedFrame> write,
+        CancellationToken cancellationToken)
+    {
+        if (request.Framing is not null)
+            return ExportFramedFrames(request, request.Framing, frameCount, write, cancellationToken);
+        ExportSceneFrames(request, frameCount, write, cancellationToken);
+        return (request.Width, request.Height);
+    }
+
+    private static void ValidateExport(AnimationExportRequest request)
+    {
         if (request is null) throw new ArgumentNullException(nameof(request));
         if (request.Animation is null || request.Animation.Length > 0 && string.IsNullOrWhiteSpace(request.Animation))
             throw new ArgumentException("Animation must be a name or an empty setup-pose selection.", nameof(request));
@@ -309,6 +423,7 @@ public sealed class AssetService
             throw new ArgumentOutOfRangeException(nameof(request.DurationSeconds));
         if (!float.IsFinite(request.StartSeconds) || request.StartSeconds < 0 || request.StartSeconds > request.DurationSeconds)
             throw new ArgumentOutOfRangeException(nameof(request.StartSeconds), "Start time must be between 0 and the end time.");
+        ValidateExtraTracks(request.ExtraTracks);
         if (request.PhysicsWarmupLoops is < 0 or > MaxPhysicsWarmupLoops)
             throw new ArgumentOutOfRangeException(nameof(request.PhysicsWarmupLoops), "Physics warm-up must be between 0 and 10 loops.");
         if (!float.IsFinite(request.FramesPerSecond) || request.FramesPerSecond <= 0 || request.FramesPerSecond > 240)
@@ -335,36 +450,6 @@ public sealed class AssetService
                     nameof(request.SceneLayers),
                     "Composite frame buffers must not exceed 256 MiB.");
         }
-
-        var frameCount = FrameCount(request);
-        var directory = Path.GetFullPath(request.OutputDirectory);
-        var outputs = SequenceOutputs(request, frameCount);
-        if (!request.Overwrite)
-        {
-            var existing = outputs.FirstOrDefault(File.Exists);
-            if (existing is not null) throw new IOException($"Output exists: {existing}");
-        }
-
-        Directory.CreateDirectory(directory);
-        var created = new List<string>(frameCount);
-        var outputWidth = request.Width;
-        var outputHeight = request.Height;
-        progress?.Report(new AnimationExportProgress(0, frameCount));
-        try
-        {
-            if (request.Framing is not null)
-                (outputWidth, outputHeight) = ExportFramedFrames(request, request.Framing, outputs, created, progress, cancellationToken);
-            else
-                ExportSceneFrames(request, outputs, created, progress, cancellationToken);
-        }
-        catch
-        {
-            if (!request.Overwrite)
-                foreach (var output in created) TryDelete(output);
-            throw;
-        }
-
-        return new AnimationExportResult(outputs, frameCount, request.DurationSeconds, outputWidth, outputHeight);
     }
 
     // TASK-066 / ADR-010: render the request's PNG frames into a private temp
@@ -461,9 +546,10 @@ public sealed class AssetService
 
     // TASK-072: export each listed animation over its full duration. Outputs are
     // named "<name>-<animation>" beside outputPath: PNG frames
-    // "<name>-<animation>-0000.png", or one "<name>-<animation><ext>" file when
-    // encode is set. Every target is checked before rendering starts, and a
-    // failed or canceled batch removes everything it wrote.
+    // "<name>-<animation>-0000.png", one "<name>-<animation><ext>" file when encode
+    // is set, or one sprite sheet (image and JSON) when the batch asks for it.
+    // Every target is checked before rendering starts, and a failed or canceled
+    // batch removes everything it wrote.
     public IReadOnlyList<AnimationBatchItemResult> ExportBatch(
         AnimationBatchExportRequest batch,
         string outputPath,
@@ -479,6 +565,8 @@ public sealed class AssetService
         if (batch.Animations.Any(string.IsNullOrWhiteSpace)
             || batch.Animations.Distinct(StringComparer.Ordinal).Count() != batch.Animations.Count)
             throw new ArgumentException("Animations must be distinct names.", nameof(batch));
+        if (batch.SpriteSheet && encode is not null)
+            throw new ArgumentException("A sprite sheet batch cannot also be encoded.", nameof(encode));
 
         SceneLayerDocument? varied = null;
         if (batch.SceneLayerIndex is { } layerIndex)
@@ -499,22 +587,21 @@ public sealed class AssetService
         var directory = Path.GetDirectoryName(output) ?? ".";
         var name = Path.GetFileNameWithoutExtension(output);
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Output file name is required.", nameof(outputPath));
-        var extension = encode is null ? "" : FfmpegEncoder.Extension(encode.Format);
+        var extension = batch.SpriteSheet ? ".png" : encode is null ? "" : FfmpegEncoder.Extension(encode.Format);
 
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var items = new List<(AnimationExportRequest Request, string? EncodedPath, string[] Targets)>();
+        var items = new List<(AnimationExportRequest Request, string? FilePath, string[] Targets)>();
         foreach (var animation in batch.Animations)
         {
-            var descriptor = inspection.Animations.FirstOrDefault(candidate =>
-                    string.Equals(candidate.Name, animation, StringComparison.Ordinal))
-                ?? throw new InvalidDataException($"Animation not found: {animation}");
+            if (inspection.Animations.All(candidate => candidate.Name != animation))
+                throw new InvalidDataException($"Animation not found: {animation}");
             var stem = $"{name}-{SafeFileName(animation)}";
             for (var suffix = 2; !usedNames.Add(stem); suffix++)
                 stem = $"{name}-{SafeFileName(animation)}-{suffix}";
             var request = template with
             {
                 Animation = animation,
-                DurationSeconds = descriptor.DurationSeconds,
+                DurationSeconds = inspection.DurationOf(animation, varied is null ? template.ExtraTracks : varied.ExtraTracks),
                 StartSeconds = 0,
                 OutputDirectory = directory,
                 FilePrefix = stem,
@@ -525,8 +612,10 @@ public sealed class AssetService
                         index == batch.SceneLayerIndex ? layer with { Animation = animation } : layer).ToArray()
             };
             var frameCount = FrameCount(request);
-            var encodedPath = encode is null ? null : Path.Combine(directory, stem + extension);
-            items.Add((request, encodedPath, encodedPath is null ? SequenceOutputs(request, frameCount) : [encodedPath]));
+            var filePath = extension.Length == 0 ? null : Path.Combine(directory, stem + extension);
+            items.Add((request, filePath, filePath is null
+                ? SequenceOutputs(request, frameCount)
+                : batch.SpriteSheet ? [filePath, SpriteSheetDataPath(filePath)] : [filePath]));
         }
 
         var existing = items.SelectMany(item => item.Targets).FirstOrDefault(File.Exists);
@@ -547,7 +636,14 @@ public sealed class AssetService
                     ? null
                     : new SynchronousProgress<AnimationExportProgress>(value =>
                         progress.Report(new AnimationExportProgress(offset + value.CompletedFrames, total)));
-                if (item.EncodedPath is { } encodedPath)
+                if (batch.SpriteSheet)
+                {
+                    var sheet = ExportSpriteSheet(item.Request, item.FilePath!, false, cancellationToken, itemProgress);
+                    results.Add(new AnimationBatchItemResult(
+                        item.Request.Animation, [sheet.ImagePath, sheet.DataPath], sheet.FrameCount, sheet.Width, sheet.Height));
+                    completed += sheet.FrameCount;
+                }
+                else if (item.FilePath is { } encodedPath)
                 {
                     var encoded = ExportEncoded(item.Request, encode!, encodedPath, false, cancellationToken, itemProgress);
                     results.Add(new AnimationBatchItemResult(
@@ -589,9 +685,8 @@ public sealed class AssetService
     private (int Width, int Height) ExportFramedFrames(
         AnimationExportRequest request,
         ExportFraming framing,
-        IReadOnlyList<string> outputs,
-        ICollection<string> created,
-        IProgress<AnimationExportProgress>? progress,
+        int frameCount,
+        Action<int, RenderedFrame> write,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<SceneLayerDocument> sources = request.SceneLayers ?? [SingleLayerDocument(request)];
@@ -619,12 +714,12 @@ public sealed class AssetService
                 }
                 IReadOnlyList<string> skins = request.SceneLayers is null
                     ? request.Skins ?? []
-                    : string.IsNullOrWhiteSpace(item.Layer.SelectedSkin) ? [] : [item.Layer.SelectedSkin];
-                opened.Add(new FramedLayer(item.Layer, session.Session, animation?.DurationSeconds ?? 0, skins));
+                    : item.Layer.AllSkins();
+                opened.Add(new FramedLayer(item.Layer, session.Session, session.Inspection.DurationOf(item.Layer.Animation, item.Layer.ExtraTracks), skins));
             }
 
             foreach (var layer in opened)
-            for (var index = 0; index < outputs.Count; index++)
+            for (var index = 0; index < frameCount; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var scene = layer.Session.RenderScene(
@@ -635,7 +730,8 @@ public sealed class AssetService
                     cancellationToken,
                     (float)(layer.Layer.TrackAlpha ?? 1),
                     layer.Layer.Slots,
-                    request.PhysicsWarmupLoops);
+                    request.PhysicsWarmupLoops,
+                    extraTracks: layer.Layer.ExtraTracks);
                 layer.Include(scene);
             }
 
@@ -698,7 +794,7 @@ public sealed class AssetService
                 }
             }
 
-            for (var index = 0; index < outputs.Count; index++)
+            for (var index = 0; index < frameCount; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var frames = new SceneFrameLayer[placed.Length];
@@ -717,14 +813,13 @@ public sealed class AssetService
                         true,
                         layer.Layer.Slots,
                         camera,
-                        request.PhysicsWarmupLoops);
+                        request.PhysicsWarmupLoops,
+                        extraTracks: layer.Layer.ExtraTracks);
                     frames[layerIndex] = new SceneFrameLayer(frame, document);
                 }
 
                 var composite = SceneFrameCompositor.Compose(frames, width, height);
-                PngFrameWriter.Write(outputs[index], composite, request.Overwrite);
-                created.Add(outputs[index]);
-                progress?.Report(new AnimationExportProgress(index + 1, outputs.Count));
+                write(index, composite);
             }
             return (width, height);
         }
@@ -834,9 +929,8 @@ public sealed class AssetService
 
     private void ExportSceneFrames(
         AnimationExportRequest request,
-        IReadOnlyList<string> outputs,
-        ICollection<string> created,
-        IProgress<AnimationExportProgress>? progress,
+        int frameCount,
+        Action<int, RenderedFrame> write,
         CancellationToken cancellationToken)
     {
         // TASK-071: fixed-size export frames the scene origin at the canvas
@@ -866,12 +960,12 @@ public sealed class AssetService
                 }
                 IReadOnlyList<string> skins = single
                     ? request.Skins ?? []
-                    : string.IsNullOrWhiteSpace(item.Layer.SelectedSkin) ? [] : [item.Layer.SelectedSkin];
-                openedLayers.Add((item.Layer, opened.Session, animation?.DurationSeconds ?? 0, skins,
+                    : item.Layer.AllSkins();
+                openedLayers.Add((item.Layer, opened.Session, opened.Inspection.DurationOf(item.Layer.Animation, item.Layer.ExtraTracks), skins,
                     SceneCamera.Place(item.Layer, 0, 0, 1, request.Width, request.Height)));
             }
 
-            for (var index = 0; index < outputs.Count; index++)
+            for (var index = 0; index < frameCount; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var time = FrameTime(request, index);
@@ -891,16 +985,15 @@ public sealed class AssetService
                         true,
                         item.Layer.Slots,
                         item.Placement.Camera,
-                        request.PhysicsWarmupLoops);
+                        request.PhysicsWarmupLoops,
+                        extraTracks: item.Layer.ExtraTracks);
                     frames[layerIndex] = new SceneFrameLayer(frame, item.Placement.Layer);
                 }
 
                 var composite = frames.Length == 1 && IsPassThrough(frames[0], request.Width, request.Height)
                     ? frames[0].Frame
                     : SceneFrameCompositor.Compose(frames, request.Width, request.Height);
-                PngFrameWriter.Write(outputs[index], composite, request.Overwrite);
-                created.Add(outputs[index]);
-                progress?.Report(new AnimationExportProgress(index + 1, outputs.Count));
+                write(index, composite);
             }
         }
         finally
@@ -935,7 +1028,22 @@ public sealed class AssetService
             0,
             request.TrackAlpha,
             request.Pma,
-            request.Slots);
+            request.Slots,
+            ExtraTracks: request.ExtraTracks);
+
+    internal static void ValidateExtraTracks(IReadOnlyList<AnimationTrackDocument>? tracks)
+    {
+        if (tracks is null) return;
+        if (tracks.Count > MaxExtraTracks)
+            throw new ArgumentOutOfRangeException(nameof(tracks), $"A layer is limited to {MaxExtraTracks} extra tracks.");
+        foreach (var track in tracks)
+        {
+            if (string.IsNullOrWhiteSpace(track?.Animation))
+                throw new ArgumentException("Extra tracks require an animation.", nameof(tracks));
+            if (!double.IsFinite(track.Alpha) || track.Alpha is < 0 or > 1)
+                throw new ArgumentOutOfRangeException(nameof(tracks), "Track alpha must be between 0 and 1.");
+        }
+    }
 
     private static void ValidateSceneLayers(IReadOnlyList<SceneLayerDocument> layers)
     {
@@ -957,6 +1065,7 @@ public sealed class AssetService
             if (layer.TrackAlpha is { } trackAlpha
                 && (!double.IsFinite(trackAlpha) || trackAlpha is < 0 or > 1))
                 throw new ArgumentOutOfRangeException(nameof(layers), "Layer track alpha must be between 0 and 1.");
+            ValidateExtraTracks(layer.ExtraTracks);
         }
     }
 

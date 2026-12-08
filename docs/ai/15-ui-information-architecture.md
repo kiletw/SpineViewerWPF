@@ -37,14 +37,14 @@ These stay in the main workspace:
 TASK-062 reduces Properties to three single-row tabs so selected-layer editing
 never hides behind a second tab row:
 
-- Animation: skin selection, animation search and list, playback speed, preview
-  FPS, and export FPS
+- Animation: skin selection, animation search and list, extra tracks (TASK-084),
+  playback speed, preview FPS, and export FPS
 - Layer: Transform (position X/Y, scale, rotation, flips) and Render
   (visibility, layer opacity, Track 0 Alpha, PMA) as sections of one scrolling
   page
 - Slots: searchable one-line rows with visibility switch, named attachment
   (`Auto` follows animation/setup), and opacity
-- multi-track animation and attachment authoring remain separate tasks
+- attachment authoring remains a separate task
 
 Workspace-wide view settings are not layer properties:
 
@@ -65,7 +65,7 @@ TASK-029 proves dock, float, redock, hide/show, and reset-layout behavior for th
 
 - Export remains a dialog until a real queued workflow requires a panel.
 - Settings remains a dialog or drawer.
-- Wallpaper, attachment transforms/authoring, multi-track animation, debug geometry, and additional export formats remain deferred.
+- Wallpaper, attachment transforms/authoring, and additional export formats remain deferred.
 
 ## Default Layout Rules
 

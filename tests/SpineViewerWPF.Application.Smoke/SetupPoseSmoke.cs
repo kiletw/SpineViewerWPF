@@ -193,21 +193,11 @@ internal static class SetupPoseSmoke
         if (!condition) throw new InvalidOperationException(message);
     }
 
-    // The preview frame once it has not changed for 300 ms.
+    // The preview frame once every queued render is done.
     private static async Task<byte[]> Settled(ShellViewModel shell)
     {
-        var timeout = DateTime.UtcNow.AddSeconds(20);
-        var last = shell.PreviewFrame!.Bgra32.ToArray();
-        var stableSince = DateTime.UtcNow;
-        while (DateTime.UtcNow < timeout && DateTime.UtcNow - stableSince < TimeSpan.FromMilliseconds(300))
-        {
-            await Task.Delay(10);
-            var current = shell.PreviewFrame!.Bgra32;
-            if (current.SequenceEqual(last)) continue;
-            last = current.ToArray();
-            stableSince = DateTime.UtcNow;
-        }
-        return last;
+        await Until(() => shell.IsPreviewIdle, "The preview did not settle within 20 s.");
+        return shell.PreviewFrame!.Bgra32.ToArray();
     }
 
     private static async Task Until(Func<bool> condition, string message)

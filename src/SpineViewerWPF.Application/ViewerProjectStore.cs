@@ -89,6 +89,16 @@ public sealed class ViewerProjectStore
                     throw new InvalidDataException("Scene layer transform or opacity is outside the supported range.");
                 if (layer.TrackAlpha is { } alpha && (!double.IsFinite(alpha) || alpha is < 0 or > 1))
                     throw new InvalidDataException("Scene layer track alpha must be between 0 and 1.");
+                if (layer.ExtraSkins is { } extraSkins && extraSkins.Any(string.IsNullOrWhiteSpace))
+                    throw new InvalidDataException("Extra skins require a name.");
+                try
+                {
+                    AssetService.ValidateExtraTracks(layer.ExtraTracks);
+                }
+                catch (ArgumentException exception)
+                {
+                    throw new InvalidDataException(exception.Message, exception);
+                }
                 if (layer.Slots is { } slots)
                     foreach (var slot in slots)
                     {

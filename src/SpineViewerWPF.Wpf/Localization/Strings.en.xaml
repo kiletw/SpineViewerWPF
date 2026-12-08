@@ -32,6 +32,11 @@
     <sys:String x:Key="Text.ClearSlotAttachmentsHint">Clear attachment choices on the filtered slots (use Auto)</sys:String>
     <sys:String x:Key="Text.SlotBatchHint">Applies to the slots shown by the filter</sys:String>
     <sys:String x:Key="Text.Loop">Loop</sys:String>
+    <sys:String x:Key="Text.SetLoopStart">Set Loop Start (A)</sys:String>
+    <sys:String x:Key="Text.SetLoopEnd">Set Loop End (B)</sys:String>
+    <sys:String x:Key="Text.ClearLoopRange">Clear A-B Range</sys:String>
+    <sys:String x:Key="Text.SetLoopStartHint">Start the playback range at the current time (I)</sys:String>
+    <sys:String x:Key="Text.SetLoopEndHint">End the playback range at the current time (O)</sys:String>
     <sys:String x:Key="Text.Save">Save</sys:String>
     <sys:String x:Key="Text.SaveAs">Save As</sys:String>
     <sys:String x:Key="Text.Screenshot">Screenshot</sys:String>
@@ -85,6 +90,15 @@
     <sys:String x:Key="Text.Transform">Transform</sys:String>
     <sys:String x:Key="Text.Slots">Slots</sys:String>
     <sys:String x:Key="Text.Skin">Skin</sys:String>
+    <sys:String x:Key="Text.CombineSkins">Combine skins</sys:String>
+    <sys:String x:Key="Text.ExtraTracks">Extra tracks</sys:String>
+    <sys:String x:Key="Text.ExtraTracksHint">Play more animations over the selected one, for example waving while walking. Later tracks win where two move the same part. The timeline is as long as the longest track; shorter ones loop.</sys:String>
+    <sys:String x:Key="Text.AddTrack">Add a track</sys:String>
+    <sys:String x:Key="Text.RemoveTrack">Remove this track</sys:String>
+    <sys:String x:Key="Text.ExtraTrackAlpha">Track strength (0 to 1)</sys:String>
+    <sys:String x:Key="Text.CombineSkinsHint">Show more skins together with this one. Where two skins fill the same slot, the one checked last wins.</sys:String>
+    <sys:String x:Key="Text.ClearExtraSkins">Clear</sys:String>
+    <sys:String x:Key="Text.FilterSkins">Filter skins</sys:String>
     <sys:String x:Key="Text.FilterAnimations">Filter animations</sys:String>
     <sys:String x:Key="Text.FilterSlots">Filter slots</sys:String>
     <sys:String x:Key="Text.Attachment">Attachment</sys:String>
@@ -112,6 +126,7 @@
     <sys:String x:Key="Text.TrackAlphaHint">Animation mixing weight; use layer opacity to fade the whole model.</sys:String>
     <sys:String x:Key="Text.Pma">Premultiplied alpha (PMA)</sys:String>
     <sys:String x:Key="Text.Viewport">Viewport</sys:String>
+    <sys:String x:Key="Text.AssetViewport">Asset viewport</sys:String>
     <sys:String x:Key="Text.Channel">Display channel</sys:String>
     <sys:String x:Key="Text.Background">Background</sys:String>
     <sys:String x:Key="Text.Theme">Theme</sys:String>
@@ -130,7 +145,7 @@
     <sys:String x:Key="Text.ThemeLight">Light</sys:String>
     <sys:String x:Key="Text.ExportSettings">Export</sys:String>
     <sys:String x:Key="Text.ExportFormat">Format</sys:String>
-    <sys:String x:Key="Text.ExportFormatHint">GIF, WebP, APNG, and MP4 are encoded from the PNG frames with FFmpeg.</sys:String>
+    <sys:String x:Key="Text.ExportFormatHint">GIF, WebP, APNG, and MP4 are encoded from the PNG frames with FFmpeg. Sprite sheet writes one PNG grid and a .sheet.json file with the frame positions.</sys:String>
     <sys:String x:Key="Text.VideoBackground">Background</sys:String>
     <sys:String x:Key="Text.VideoBackgroundHint">MP4 has no transparency; frames are composited over this #RRGGBB color.</sys:String>
     <sys:String x:Key="Text.Ffmpeg">FFmpeg</sys:String>
@@ -142,6 +157,7 @@
     <sys:String x:Key="Text.ExportGifFilter">GIF animation (*.gif)|*.gif</sys:String>
     <sys:String x:Key="Text.ExportWebPFilter">Animated WebP (*.webp)|*.webp</sys:String>
     <sys:String x:Key="Text.ExportApngFilter">Animated PNG (*.png)|*.png</sys:String>
+    <sys:String x:Key="Text.ExportSpriteSheetFilter">Sprite sheet (*.png)|*.png</sys:String>
     <sys:String x:Key="Text.ExportMp4Filter">MP4 video (*.mp4)|*.mp4</sys:String>
     <sys:String x:Key="Text.ExportSize">Size</sys:String>
     <sys:String x:Key="Text.ExportSizeHint">Auto fit sizes the PNG sequence to the animated content across all frames; Fixed size uses the width and height below.</sys:String>
@@ -153,7 +169,7 @@
     <sys:String x:Key="Text.ExportAnimations">Animations</sys:String>
     <sys:String x:Key="Text.ExportAnimationsHint">All animations exports every animation of the selected layer in full, one sequence or file per animation named after the chosen file plus the animation name.</sys:String>
     <sys:String x:Key="Text.ExportRange">Range</sys:String>
-    <sys:String x:Key="Text.ExportRangeHint">Custom exports only the time range below of the current animation.</sys:String>
+    <sys:String x:Key="Text.ExportRangeHint">Custom exports only the time range below of the current animation; A-B range exports the playback range, or everything when none is set.</sys:String>
     <sys:String x:Key="Text.ExportRangeStart">Start (s)</sys:String>
     <sys:String x:Key="Text.ExportRangeEnd">End (s)</sys:String>
     <sys:String x:Key="Text.About">About SpineViewerWPF</sys:String>
@@ -177,6 +193,10 @@
     <sys:String x:Key="Text.ShowAxes">Show Axes</sys:String>
     <sys:String x:Key="Text.ShowAxesHint">Scene X (red) and Y (green) axes through the scene origin, and the selected layer's origin. Never written to screenshots or exports.</sys:String>
     <sys:String x:Key="Text.ShowExportFrame">Show Export Frame</sys:String>
+    <sys:String x:Key="Text.ShowBones">Show Bones</sys:String>
+    <sys:String x:Key="Text.ShowBonesHint">Draw each visible layer's bones from joint to tip. Never written to screenshots or exports.</sys:String>
+    <sys:String x:Key="Text.ShowBounds">Show Bounds</sys:String>
+    <sys:String x:Key="Text.ShowBoundsHint">Outline each visible layer's skeleton bounds for the current pose. Never written to screenshots or exports.</sys:String>
     <sys:String x:Key="Text.ShowExportFrameHint">With Fixed size export, outline the exported area around the scene origin and dim the rest. Never written to screenshots or exports.</sys:String>
     <sys:String x:Key="Text.CopyScreenshot">Copy Screenshot</sys:String>
     <sys:String x:Key="Text.CopyScreenshotHint">Copy the same image as Screenshot to the clipboard, with transparency for apps that accept PNG.</sys:String>
