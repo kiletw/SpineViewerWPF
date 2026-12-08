@@ -11,6 +11,7 @@
     <Compile Include="CpuRenderer.cs" />
     <Compile Include="PngReader.cs" />
     <Compile Include="PngWriter.cs" />
+    <Compile Include="SkinCombiner.cs" />
     <ProjectReference Include="../../src/SpineViewerWPF.Application/SpineViewerWPF.Application.csproj" />
   </ItemGroup>
 </Project>

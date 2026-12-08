@@ -25,6 +25,10 @@ For a no-animation asset, TASK-059 allows `render` without `--animation`; this
 outputs setup pose, with `--time` still required. Animated assets retain the
 existing required named-animation argument. No new CLI command is introduced.
 
+TASK-083 lets `render` repeat `--skin <name>`. The skins are merged in the given
+order; a later one wins where two fill the same slot placeholder. An unknown
+skin exits with code 2.
+
 ## Output Rules
 
 - `stdout`: result data only

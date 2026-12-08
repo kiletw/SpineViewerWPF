@@ -814,6 +814,8 @@
                 <MenuItem Header="{DynamicResource Text.Fit}" InputGestureText="F" Command="{Binding FitCommand}" />
                 <MenuItem Header="{DynamicResource Text.ShowAxes}" IsCheckable="True" IsChecked="{Binding ShowAxes}" ToolTip="{DynamicResource Text.ShowAxesHint}" AutomationProperties.AutomationId="Main.Menu.View.ShowAxes" />
                 <MenuItem Header="{DynamicResource Text.ShowExportFrame}" IsCheckable="True" IsChecked="{Binding ShowExportFrame}" ToolTip="{DynamicResource Text.ShowExportFrameHint}" AutomationProperties.AutomationId="Main.Menu.View.ShowExportFrame" />
+                <MenuItem Header="{DynamicResource Text.ShowBones}" IsCheckable="True" IsChecked="{Binding ShowBones}" ToolTip="{DynamicResource Text.ShowBonesHint}" AutomationProperties.AutomationId="Main.Menu.View.ShowBones" />
+                <MenuItem Header="{DynamicResource Text.ShowBounds}" IsCheckable="True" IsChecked="{Binding ShowBounds}" ToolTip="{DynamicResource Text.ShowBoundsHint}" AutomationProperties.AutomationId="Main.Menu.View.ShowBounds" />
                 <MenuItem Header="{DynamicResource Text.FullScreen}" InputGestureText="F11" Command="{x:Static local:MainWindow.ToggleFullScreenCommand}" IsChecked="{Binding IsFullScreen, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" AutomationProperties.AutomationId="Main.Menu.View.FullScreen" />
                 <MenuItem Header="{DynamicResource Text.Diagnostics}" InputGestureText="Ctrl+D" Command="{Binding DiagnosticsCommand}" />
                 <Separator />
@@ -849,6 +851,9 @@
                 <MenuItem Header="{DynamicResource Text.ForwardTenFrames}" InputGestureText="Ctrl+Shift+Right" Command="{Binding ForwardTenFramesCommand}" />
                 <Separator />
                 <MenuItem Header="{DynamicResource Text.Loop}" IsCheckable="True" IsChecked="{Binding Loop}" />
+                <MenuItem Header="{DynamicResource Text.SetLoopStart}" InputGestureText="I" Command="{Binding SetLoopStartCommand}" AutomationProperties.AutomationId="Main.Menu.Playback.SetLoopStart" />
+                <MenuItem Header="{DynamicResource Text.SetLoopEnd}" InputGestureText="O" Command="{Binding SetLoopEndCommand}" AutomationProperties.AutomationId="Main.Menu.Playback.SetLoopEnd" />
+                <MenuItem Header="{DynamicResource Text.ClearLoopRange}" Command="{Binding ClearLoopRangeCommand}" AutomationProperties.AutomationId="Main.Menu.Playback.ClearLoopRange" />
             </MenuItem>
             <MenuItem Header="{DynamicResource Text.Layer}" AutomationProperties.AutomationId="Main.Menu.Layer">
                 <MenuItem Header="{DynamicResource Text.AddLayer}" Command="{Binding AddLayerCommand}" />
@@ -1383,7 +1388,7 @@
                           PreviewMouseMove="ViewportMouseMove"
                           PreviewMouseUp="ViewportMouseUp"
                           SizeChanged="ViewportSizeChanged"
-                          AutomationProperties.Name="Asset viewport"
+                          AutomationProperties.Name="{DynamicResource Text.AssetViewport}"
                           AutomationProperties.AutomationId="Main.Viewport.Surface">
                 <Border CornerRadius="4"
                         BorderBrush="#29303B"
@@ -1467,6 +1472,16 @@
                                           FrameHeight="{Binding ExportHeight}"
                                           Visibility="{Binding HasAsset, Converter={StaticResource BooleanToVisibilityConverter}}"
                                           AutomationProperties.AutomationId="Main.Viewport.Guides" />
+
+                    <local:ViewportDebugGeometry Margin="14"
+                                                 Zoom="{Binding ViewportZoom}"
+                                                 PanX="{Binding ViewportPanX}"
+                                                 PanY="{Binding ViewportPanY}"
+                                                 ShowBones="{Binding ShowBones}"
+                                                 ShowBounds="{Binding ShowBounds}"
+                                                 Layers="{Binding SceneLayers}"
+                                                 Visibility="{Binding HasAsset, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                 AutomationProperties.AutomationId="Main.Viewport.DebugGeometry" />
 
                     <!-- TASK-074: the last Spine event key passed during playback. -->
                     <Border HorizontalAlignment="Center"
@@ -1766,6 +1781,70 @@
                                 </Grid.RowDefinitions>
                                 <DockPanel Grid.Row="0" Margin="0,0,0,8" AutomationProperties.AutomationId="Main.Scene.LayerSkin">
                                     <TextBlock Text="{DynamicResource Text.Skin}" Style="{StaticResource PropertyLabel}" Width="44" />
+                                    <Button x:Name="CombineSkinsButton"
+                                            DockPanel.Dock="Right"
+                                            Style="{StaticResource ButtonBase}"
+                                            MinWidth="34" MinHeight="26" Padding="6,2" Margin="6,0,0,0"
+                                            Content="{Binding SelectedSceneLayer.ExtraSkinsLabel}"
+                                            IsEnabled="{Binding SelectedSceneLayer.CanCombineSkins, FallbackValue=False}"
+                                            ToolTip="{DynamicResource Text.CombineSkinsHint}"
+                                            Click="ToggleSkinsPopup"
+                                            AutomationProperties.Name="{DynamicResource Text.CombineSkins}"
+                                            AutomationProperties.AutomationId="Main.Asset.CombineSkins" />
+                                    <Popup x:Name="SkinsPopup"
+                                           Placement="Bottom"
+                                           StaysOpen="False"
+                                           AllowsTransparency="True"
+                                           Closed="SkinsPopupClosed">
+                                        <Border Width="264" MaxHeight="380" Margin="0,2,0,0" Padding="10"
+                                                Background="{DynamicResource PanelBrush}"
+                                                BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="3">
+                                            <DockPanel>
+                                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource ButtonBase}" MinHeight="24" Padding="8,2" FontSize="12"
+                                                            Content="{DynamicResource Text.ClearExtraSkins}"
+                                                            IsEnabled="{Binding SelectedSceneLayer.HasExtraSkins, FallbackValue=False}"
+                                                            Command="{Binding ClearExtraSkinsCommand}"
+                                                            AutomationProperties.AutomationId="Main.Asset.ClearExtraSkins" />
+                                                    <TextBlock Text="{DynamicResource Text.CombineSkins}" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                                </DockPanel>
+                                                <TextBox DockPanel.Dock="Top" Margin="0,0,0,6"
+                                                         Text="{Binding SelectedSceneLayer.SkinFilter, UpdateSourceTrigger=PropertyChanged}"
+                                                         ToolTip="{DynamicResource Text.FilterSkins}"
+                                                         AutomationProperties.Name="{DynamicResource Text.FilterSkins}"
+                                                         AutomationProperties.AutomationId="Main.Asset.SkinSearch" />
+                                                <TextBlock DockPanel.Dock="Bottom" Margin="0,6,0,0" FontSize="11.5" TextWrapping="Wrap"
+                                                           Style="{StaticResource MutedText}"
+                                                           Text="{Binding SelectedSceneLayer.AppliedSkinsLabel}"
+                                                           MaxHeight="48" TextTrimming="CharacterEllipsis"
+                                                           AutomationProperties.AutomationId="Main.Asset.AppliedSkins" />
+                                                <ListBox ItemsSource="{Binding SelectedSceneLayer.FilteredSkinOptions}"
+                                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                         AutomationProperties.Name="{DynamicResource Text.CombineSkins}"
+                                                         AutomationProperties.AutomationId="Main.Asset.SkinOptions">
+                                                    <ListBox.ItemContainerStyle>
+                                                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                                            <Setter Property="Padding" Value="2,1" />
+                                                            <Setter Property="Margin" Value="0" />
+                                                            <Setter Property="Focusable" Value="False" />
+                                                        </Style>
+                                                    </ListBox.ItemContainerStyle>
+                                                    <ListBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <CheckBox Content="{Binding Name}"
+                                                                      IsChecked="{Binding IsIncluded, Mode=TwoWay}"
+                                                                      IsEnabled="{Binding CanToggle}"
+                                                                      ToolTip="{Binding Name}"
+                                                                      AutomationProperties.Name="{Binding Name}"
+                                                                      AutomationProperties.AutomationId="Main.Asset.SkinOption" />
+                                                        </DataTemplate>
+                                                    </ListBox.ItemTemplate>
+                                                </ListBox>
+                                            </DockPanel>
+                                        </Border>
+                                    </Popup>
                                     <ComboBox ItemsSource="{Binding SelectedSceneLayer.Skins}"
                                               SelectedItem="{Binding SelectedSceneLayer.SelectedSkin, Mode=TwoWay}"
                                               AutomationProperties.Name="{DynamicResource Text.Skin}"
@@ -2206,8 +2285,34 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <!-- TASK-080: A and B points of the playback range. -->
+                        <ItemsControl ItemsSource="{Binding LoopRangeMarkers}"
+                                      Margin="5,0"
+                                      VerticalAlignment="Center"
+                                      IsHitTestVisible="False"
+                                      Focusable="False"
+                                      AutomationProperties.AutomationId="Main.Playback.LoopRangeMarkers">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <local:FractionPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="local:FractionPanel.Fraction" Value="{Binding Fraction}" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Rectangle Width="2" Height="16" Fill="{DynamicResource AccentBrush}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </Grid>
-                    <TextBlock Text="{Binding PlaybackTimeLabel}" Style="{StaticResource MutedText}" FontSize="12" HorizontalAlignment="Right" />
+                    <Grid>
+                        <TextBlock Text="{Binding LoopRangeLabel}" Foreground="{DynamicResource AccentBrush}" FontSize="12" HorizontalAlignment="Left" AutomationProperties.AutomationId="Main.Playback.LoopRange" />
+                        <TextBlock Text="{Binding PlaybackTimeLabel}" Style="{StaticResource MutedText}" FontSize="12" HorizontalAlignment="Right" />
+                    </Grid>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <CheckBox Content="{DynamicResource Text.Loop}"
@@ -2216,6 +2321,26 @@
                               Margin="0,0,12,0"
                               IsEnabled="{Binding CanPlay}"
                               AutomationProperties.AutomationId="Main.Playback.Loop" />
+                    <Button Style="{StaticResource IconButton}"
+                            Content="A"
+                            ToolTip="{DynamicResource Text.SetLoopStartHint}"
+                            AutomationProperties.Name="{DynamicResource Text.SetLoopStart}"
+                            Command="{Binding SetLoopStartCommand}"
+                            AutomationProperties.AutomationId="Main.Playback.SetLoopStart" />
+                    <Button Style="{StaticResource IconButton}"
+                            Content="B"
+                            ToolTip="{DynamicResource Text.SetLoopEndHint}"
+                            AutomationProperties.Name="{DynamicResource Text.SetLoopEnd}"
+                            Command="{Binding SetLoopEndCommand}"
+                            AutomationProperties.AutomationId="Main.Playback.SetLoopEnd" />
+                    <Button Style="{StaticResource IconButton}"
+                            Margin="0,0,8,0"
+                            ToolTip="{DynamicResource Text.ClearLoopRange}"
+                            AutomationProperties.Name="{DynamicResource Text.ClearLoopRange}"
+                            Command="{Binding ClearLoopRangeCommand}"
+                            AutomationProperties.AutomationId="Main.Playback.ClearLoopRange">
+                        <Path Style="{StaticResource IconPath}" Data="M4,4 L12,12 M12,4 L4,12" />
+                    </Button>
                     <Button Style="{StaticResource ButtonBase}"
                             Content="{DynamicResource Text.Fit}"
                             Command="{Binding FitCommand}"

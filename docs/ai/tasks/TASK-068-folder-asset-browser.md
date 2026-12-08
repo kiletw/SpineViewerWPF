@@ -161,5 +161,5 @@ v38 script always passes `3.8.95`). Because details load one file at a time,
 such a file keeps the background busy and leaves later rows at `…`. TASK-078
 fixed the root cause (automatic detection now tries only adapters matching the
 export's major.minor version; the 2.1.25 binary parser looped on 3.8 data), so
-the file now inspects as 3.8.55 in about 0.35 s. TBD: a per-file time limit in
-the browser for other files that stall a Runtime parser.
+the file now inspects as 3.8.55 in about 0.35 s. TASK-082
+adds a per-file time limit for other files that stall a Runtime parser.

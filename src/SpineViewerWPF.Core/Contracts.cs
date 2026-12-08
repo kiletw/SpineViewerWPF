@@ -102,12 +102,17 @@ public sealed record PreviewDrawCommand(
     bool Pma,
     string SlotName = "");
 
+// TASK-079: a bone's joint and tip in skeleton space (y up), for preview-only
+// debug geometry. Zero-length bones have the tip at the joint.
+public sealed record PreviewBone(string Name, float X, float Y, float TipX, float TipY);
+
 public sealed record PreviewSceneFrame(
     float BoundsX,
     float BoundsY,
     float BoundsWidth,
     float BoundsHeight,
-    IReadOnlyList<PreviewDrawCommand> DrawCommands);
+    IReadOnlyList<PreviewDrawCommand> DrawCommands,
+    IReadOnlyList<PreviewBone>? Bones = null);
 
 public sealed record PreviewSceneRequest(
     string Animation,
@@ -161,7 +166,17 @@ public sealed record SceneLayerDocument(
     int ZIndex,
     double? TrackAlpha = null,
     bool? Pma = null,
-    IReadOnlyList<SlotDisplayDocument>? Slots = null);
+    IReadOnlyList<SlotDisplayDocument>? Slots = null,
+    // TASK-083: skins merged over SelectedSkin in order; a later skin wins.
+    IReadOnlyList<string>? ExtraSkins = null)
+{
+    // Every skin of the layer in merge order, without blanks and repeats.
+    public IReadOnlyList<string> AllSkins() =>
+        new[] { SelectedSkin }.Concat(ExtraSkins ?? [])
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+}
 
 public sealed record AnimationExportRequest(
     string SkeletonPath,
@@ -190,7 +205,8 @@ public sealed record AnimationExportRequest(
 public sealed record AnimationBatchExportRequest(
     AnimationExportRequest Template,
     IReadOnlyList<string> Animations,
-    int? SceneLayerIndex = null);
+    int? SceneLayerIndex = null,
+    bool SpriteSheet = false);
 
 public sealed record AnimationBatchItemResult(
     string Animation,
@@ -224,6 +240,18 @@ public sealed record EncodedAnimationResult(
     string OutputPath,
     int FrameCount,
     float DurationSeconds,
+    int Width,
+    int Height);
+
+// TASK-081: one image holding every frame in a grid, plus its JSON description.
+public sealed record SpriteSheetResult(
+    string ImagePath,
+    string DataPath,
+    int FrameCount,
+    int FrameWidth,
+    int FrameHeight,
+    int Columns,
+    int Rows,
     int Width,
     int Height);
 

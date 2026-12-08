@@ -89,6 +89,8 @@ static class ViewportCameraSmoke
         shell.FitCommand.Execute(null);
         Check(Math.Abs(shell.ViewportZoom - expectedZoom) < 0.01 && Math.Abs(shell.ViewportPanX) < 0.5, "Fit did not restore the content fit.");
 
+        // Paused: the preview and Screenshot must show the same time.
+        shell.IsPlaying = false;
         shell.PanViewport(40, 0);
         await Until(() => shell.PreviewFrame is { } frame && CentroidX(frame) > frame.Width / 2d + 20, "The CPU preview ignored viewport pan.");
         await Task.Delay(100);
@@ -109,6 +111,30 @@ static class ViewportCameraSmoke
         Check(!shell.IsExportFrameVisible && !reloaded.ShowAxes && !reloaded.ShowExportFrame && !shell.IsDirty,
             "Guide toggles were not remembered or dirtied the project.");
         Console.WriteLine("TASK-071: scene camera, fit, screenshot, and guides passed.");
+
+        // TASK-079: debug geometry is off by default, remembered, refreshed by the
+        // CPU preview while on, and never part of Screenshot.
+        Check(!shell.ShowBones && !shell.ShowBounds, "Debug geometry defaults were wrong.");
+        await Task.Delay(200);
+        var plainPreview = shell.PreviewFrame!;
+        var shellLayer = shell.SceneLayers.Single();
+        var before = shellLayer.PreviewScene;
+        shell.ShowBones = true;
+        await Until(() => shellLayer.PreviewScene is { Bones.Count: > 0 } scene && !ReferenceEquals(scene, before),
+            "The CPU preview did not publish bones while Show Bones was on.");
+        shell.ShowBounds = true;
+        await Task.Delay(200);
+        File.Delete(capture);
+        var debugPreview = shell.PreviewFrame!;
+        shell.ScreenshotCommand.Execute(null);
+        await Until(() => File.Exists(capture), "Screenshot with debug geometry did not finish.");
+        await Task.Delay(100);
+        Check(Read(capture).Bgra32.SequenceEqual(debugPreview.Bgra32) && debugPreview.Bgra32.SequenceEqual(plainPreview.Bgra32),
+            "Debug geometry changed the CPU viewport or Screenshot.");
+        var debugSettings = UserSettingsStore.Load(Path.Combine(root, "settings.json"));
+        Check(debugSettings.ShowBones && debugSettings.ShowBounds && !shell.IsDirty,
+            "Debug geometry toggles were not remembered or dirtied the project.");
+        Console.WriteLine("TASK-079: shell debug geometry passed.");
     }
 
     private static SceneLayerDocument Layer(AnimationExportRequest request, double x, double y, double scale, double rotation, bool flipX, bool flipY) =>
@@ -129,7 +155,9 @@ static class ViewportCameraSmoke
     private static RenderedFrame Read(string path)
     {
         var decoder = new System.Windows.Media.Imaging.PngBitmapDecoder(
-            new Uri(path), System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
+            new Uri(path),
+            // WPF caches decoded images by URI, and capture.png is written twice.
+            System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat | System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreImageCache,
             System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
         var source = new System.Windows.Media.Imaging.FormatConvertedBitmap(decoder.Frames[0], System.Windows.Media.PixelFormats.Bgra32, null, 0);
         var pixels = new byte[source.PixelWidth * source.PixelHeight * 4];
