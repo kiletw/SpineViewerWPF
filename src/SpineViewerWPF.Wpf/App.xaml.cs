@@ -118,6 +118,7 @@ public partial class App : System.Windows.Application
         {
             var (filter, extension) = format switch
             {
+                "Sprite sheet" => ("Text.ExportSpriteSheetFilter", ".png"),
                 "GIF" => ("Text.ExportGifFilter", ".gif"),
                 "WebP" => ("Text.ExportWebPFilter", ".webp"),
                 "APNG" => ("Text.ExportApngFilter", ".png"),

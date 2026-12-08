@@ -35,10 +35,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     private const double MaxViewportPan = 20000;
     private const int FastStepFrames = 10;
     private const string PngSequenceFormat = "PNG sequence";
+    private const string SpriteSheetFormat = "Sprite sheet";
     private const string CurrentAnimationScope = "Current";
     private const string AllAnimationsScope = "All animations";
     private const string FullRangeMode = "Full";
     private const string CustomRangeMode = "Custom";
+    private const string LoopRangeMode = "A-B range";
+    private const double MinLoopRange = 0.01;
     private static readonly string[] DefaultAnimations = ["idle", "walk", "attack", "victory"];
     private static readonly string[] DefaultSkins = ["default", "armor", "shadow"];
     private static readonly IReadOnlyDictionary<WorkspaceState, StateDefinition> Definitions =
@@ -143,6 +146,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     private string exportFormat = PngSequenceFormat;
     private string exportAnimationScope = CurrentAnimationScope;
     private string exportRangeMode = FullRangeMode;
+    // TASK-080: A and B points of the playback range; null is the animation's own end.
+    private double? loopStart;
+    private double? loopEnd;
     private double exportRangeStart;
     private double exportRangeEnd;
     private int exportPhysicsWarmupLoops;
@@ -303,13 +309,16 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         StopCommand = new RelayCommand(() =>
         {
             IsPlaying = false;
-            Position = 0;
+            Position = PlaybackRange.Start;
         }, () => CanPlay);
         RestartCommand = new RelayCommand(() =>
         {
-            Position = 0;
+            Position = PlaybackRange.Start;
             IsPlaying = true;
         }, () => CanPlay);
+        SetLoopStartCommand = new RelayCommand(SetLoopStart, () => CanPlay);
+        SetLoopEndCommand = new RelayCommand(SetLoopEnd, () => CanPlay);
+        ClearLoopRangeCommand = new RelayCommand(ClearLoopRange, () => loopStart is not null || loopEnd is not null);
         PreviousFrameCommand = new RelayCommand(() => StepFrames(-1), () => CanPlay);
         NextFrameCommand = new RelayCommand(() => StepFrames(1), () => CanPlay);
         BackTenFramesCommand = new RelayCommand(() => StepFrames(-FastStepFrames), () => CanPlay);
@@ -344,6 +353,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
             Changed();
             Changed(nameof(HasSelectedSceneLayer));
             Changed(nameof(TimelineEventMarkers));
+            LoopRangeChanged();
             Changed(nameof(FilteredAnimations));
             Changed(nameof(HasNoAnimations));
             Changed(nameof(Duration));
@@ -387,6 +397,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     public ICommand TogglePlayCommand { get; }
     public ICommand StopCommand { get; }
     public ICommand RestartCommand { get; }
+    public ICommand SetLoopStartCommand { get; }
+    public ICommand SetLoopEndCommand { get; }
+    public ICommand ClearLoopRangeCommand { get; }
     public ICommand PreviousFrameCommand { get; }
     public ICommand NextFrameCommand { get; }
     public ICommand BackTenFramesCommand { get; }
@@ -511,6 +524,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
             Edit(ref selectedAnimation, value, nameof(SelectedAnimation), nameof(Duration), nameof(PlaybackTimeLabel), nameof(StateDetail));
             SyncPrimaryLayerPlayback();
             if (primary is not null && mixFrom is not null) StartMix(primary, mixFrom, mixFromTime);
+            ClearLoopRange();
             Position = 0;
             QueuePreviewRender();
         }
@@ -728,7 +742,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     public bool IsExportAllAnimations => exportAnimationScope == AllAnimationsScope;
     public bool IsExportRangeAvailable => !IsExportAllAnimations;
 
-    public IReadOnlyList<string> ExportRangeModes { get; } = [FullRangeMode, CustomRangeMode];
+    public IReadOnlyList<string> ExportRangeModes { get; } = [FullRangeMode, CustomRangeMode, LoopRangeMode];
 
     public string ExportRangeMode
     {
@@ -753,6 +767,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public bool IsExportCustomRange => IsExportRangeAvailable && exportRangeMode == CustomRangeMode;
+
+    // TASK-080: exports the playback A-B range; without one, the whole animation.
+    private bool IsExportLoopRange => IsExportRangeAvailable && exportRangeMode == LoopRangeMode && HasLoopRange;
 
     public double ExportRangeStart
     {
@@ -798,9 +815,10 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     // start no later than the end.
     private (double Start, double End) EffectiveExportRange(double duration)
     {
-        if (!IsExportCustomRange) return (0, duration);
-        var end = Math.Clamp(exportRangeEnd, 0, duration);
-        return (Math.Clamp(exportRangeStart, 0, end), end);
+        if (!IsExportCustomRange && !IsExportLoopRange) return (0, duration);
+        var range = IsExportLoopRange ? PlaybackRange : (Start: exportRangeStart, End: exportRangeEnd);
+        var end = Math.Clamp(range.End, 0, duration);
+        return (Math.Clamp(range.Start, 0, end), end);
     }
 
     public string LastExportSize
@@ -815,15 +833,17 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public string ExportSizeSummary => (IsEncodedExport ? $"{exportFormat} · " : "")
+        + (exportFormat == SpriteSheetFormat ? Localized.Text("Option.Spritesheet", SpriteSheetFormat) + " · " : "")
         + (IsExportAllAnimations ? Localized.Text("Option.Allanimations", "All animations") + " · " : "")
         + (IsExportCustomRange ? $"{exportRangeStart:0.###}–{exportRangeEnd:0.###}s · " : "")
+        + (IsExportLoopRange ? $"A-B {PlaybackRange.Start:0.###}–{PlaybackRange.End:0.###}s · " : "")
         + (IsExportAutoFit
             ? Localized.Format("Summary.AutoFit", "Auto fit · {0:0.##}× · {1}px margin", exportScale, exportMargin)
             : $"{exportWidth} × {exportHeight}");
 
     // TASK-066: output format and MP4 background are session preferences; the
     // FFmpeg path is a user setting remembered across sessions (ADR-010).
-    public IReadOnlyList<string> ExportFormats { get; } = [PngSequenceFormat, "GIF", "WebP", "APNG", "MP4"];
+    public IReadOnlyList<string> ExportFormats { get; } = [PngSequenceFormat, SpriteSheetFormat, "GIF", "WebP", "APNG", "MP4"];
 
     public string ExportFormat
     {
@@ -1493,7 +1513,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
             || Volatile.Read(ref screenshotInProgress) != 0
             || Interlocked.Exchange(ref exportInProgress, 1) != 0) return;
         var encodeFormat = EncodeFormat(exportFormat);
-        var target = encodeFormat is null ? chooseExportPath() : chooseEncodedExportPath(exportFormat);
+        var spriteSheet = exportFormat == SpriteSheetFormat;
+        var target = encodeFormat is null && !spriteSheet ? chooseExportPath() : chooseEncodedExportPath(exportFormat);
         if (target is null)
         {
             Interlocked.Exchange(ref exportInProgress, 0);
@@ -1503,7 +1524,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         var sceneLayerSnapshot = layers.Length == 1 && IsIdentityPresentation(layers[0])
             ? null
             : layers;
-        _ = ExportSequenceAsync(target, sceneLayerSnapshot, encodeFormat);
+        _ = ExportSequenceAsync(target, sceneLayerSnapshot, encodeFormat, spriteSheet);
     }
 
     // TASK-068: layers chosen in the asset browser use the same path as Add layer;
@@ -1676,6 +1697,34 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public bool IsExportFrameVisible => ShowExportFrame && IsExportFixedSize;
+
+    // TASK-079: preview-only debug geometry, remembered in user settings. The
+    // CPU preview fetches scenes for it only while a view is on.
+    public bool ShowBones
+    {
+        get => userSettings.ShowBones;
+        set
+        {
+            if (userSettings.ShowBones == value) return;
+            userSettings.SetShowBones(value);
+            Changed();
+            QueuePreviewRender();
+        }
+    }
+
+    public bool ShowBounds
+    {
+        get => userSettings.ShowBounds;
+        set
+        {
+            if (userSettings.ShowBounds == value) return;
+            userSettings.SetShowBounds(value);
+            Changed();
+            QueuePreviewRender();
+        }
+    }
+
+    private bool IsDebugGeometryVisible => ShowBones || ShowBounds;
 
     // TASK-076: facts for Help > About.
     public AboutInfo CreateAboutInfo() => AboutInfo.Create(
@@ -2003,6 +2052,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
             if (layer.SwitchedFromAnimation is not { } from) continue;
             layer.SwitchedFromAnimation = null;
             StartMix(layer, from, position);
+            if (ReferenceEquals(layer, selectedSceneLayer)) ClearLoopRange();
         }
         Changed(nameof(TimelineEventMarkers));
         RememberCurrentSelections();
@@ -2056,6 +2106,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
             layer.Dispose();
         sceneLayers.Clear();
         selectedSceneLayer = null;
+        ClearLoopRange();
         Changed(nameof(SceneLayers));
         Changed(nameof(SelectedSceneLayer));
         Changed(nameof(HasSelectedSceneLayer));
@@ -2068,7 +2119,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     private async Task ExportSequenceAsync(
         string target,
         IReadOnlyList<SceneLayerDocument>? sceneLayerSnapshot,
-        AnimationEncodeFormat? encodeFormat = null)
+        AnimationEncodeFormat? encodeFormat = null,
+        bool spriteSheet = false)
     {
         var previousState = State;
         var wasPlaying = IsPlaying;
@@ -2128,7 +2180,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 var batch = new AnimationBatchExportRequest(
                     request,
                     batchAnimations,
-                    sceneLayerSnapshot is null || batchLayer is null ? null : sceneLayers.IndexOf(batchLayer));
+                    sceneLayerSnapshot is null || batchLayer is null ? null : sceneLayers.IndexOf(batchLayer),
+                    spriteSheet);
                 var options = encodeFormat is { } batchFormat
                     ? new AnimationEncodeOptions(batchFormat, ResolvedFfmpegPath ?? "", exportVideoBackground)
                     : null;
@@ -2140,6 +2193,16 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                     .Where(item => item.Width > 0 && item.Height > 0)
                     .Select(item => $"{item.Width} × {item.Height}")
                     .Distinct());
+            }
+            else if (spriteSheet)
+            {
+                // The save dialog confirmed the image; its JSON is replaced with it.
+                var sheet = await Task.Run(
+                    () => assetService!.ExportSpriteSheet(request, output, true, cancellation.Token, progress),
+                    cancellation.Token);
+                LastAction = Localized.Format("Status.ExportedFramesTo", "Exported {0} frames to {1}", sheet.FrameCount, Path.GetFileName(sheet.ImagePath));
+                LastExportSize = Localized.Format("Summary.SpriteSheet", "{0} × {1} · {2} columns × {3} rows of {4} × {5}",
+                    sheet.Width, sheet.Height, sheet.Columns, sheet.Rows, sheet.FrameWidth, sheet.FrameHeight);
             }
             else if (encodeFormat is { } format)
             {
@@ -2576,24 +2639,90 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         lastPlaybackTick = now;
         var step = elapsed * Math.Max(0.01, PlaybackSpeed);
         var previous = Position;
-        var next = previous + step;
-        var wrapped = false;
-        if (next >= duration)
-        {
-            if (Loop)
-            {
-                next %= duration;
-                wrapped = true;
-            }
-            else
-            {
-                next = duration;
-                IsPlaying = false;
-            }
-        }
+        var (next, end, wrapped, finished) = NextPosition(previous, step);
+        if (finished) IsPlaying = false;
         AdvanceMixes(step, wrapped);
-        ReportCrossedEvent(previous, next, wrapped);
+        ReportCrossedEvent(previous, next, wrapped, end);
         Position = next;
+    }
+
+    // TASK-080: playback up to the range end, then back to its start (Loop) or
+    // stop. Playback started after the B point runs to the animation's end first.
+    internal (double Next, double End, bool Wrapped, bool Finished) NextPosition(double previous, double step)
+    {
+        var range = PlaybackRange;
+        var end = previous <= range.End + 0.001 ? range.End : Duration;
+        var next = previous + step;
+        if (next < end) return (next, end, false, false);
+        return Loop
+            ? (range.Start + (next - end) % (range.End - range.Start), end, true, false)
+            : (end, end, false, true);
+    }
+
+    // The A-B range while it fits the timeline, otherwise the whole animation.
+    private (double Start, double End) PlaybackRange
+    {
+        get
+        {
+            var duration = Duration;
+            var start = loopStart ?? 0;
+            var end = Math.Min(loopEnd ?? duration, duration);
+            return end - start >= MinLoopRange ? (start, end) : (0, duration);
+        }
+    }
+
+    public bool HasLoopRange => (loopStart is not null || loopEnd is not null)
+        && Math.Min(loopEnd ?? Duration, Duration) - (loopStart ?? 0) >= MinLoopRange;
+
+    public string LoopRangeLabel => HasLoopRange ? $"A {PlaybackRange.Start:0.00}s – B {PlaybackRange.End:0.00}s" : "";
+
+    // A and B on the timeline, as fractions of the duration.
+    public IReadOnlyList<TimelineEventMarker> LoopRangeMarkers => HasLoopRange
+        ?
+        [
+            new TimelineEventMarker(PlaybackRange.Start / Duration, "A"),
+            new TimelineEventMarker(PlaybackRange.End / Duration, "B")
+        ]
+        : [];
+
+    private void SetLoopStart()
+    {
+        if (Duration - Position < MinLoopRange)
+        {
+            LastAction = Localized.Text("Status.LoopStartTooLate", "The A point must be before the end of the animation");
+            return;
+        }
+        loopStart = Position;
+        if (loopEnd - loopStart < MinLoopRange) loopEnd = null;
+        LoopRangeChanged();
+    }
+
+    private void SetLoopEnd()
+    {
+        if (Position < MinLoopRange)
+        {
+            LastAction = Localized.Text("Status.LoopEndTooEarly", "The B point must be after the start of the animation");
+            return;
+        }
+        loopEnd = Position;
+        if (loopEnd - loopStart < MinLoopRange) loopStart = null;
+        LoopRangeChanged();
+    }
+
+    private void ClearLoopRange()
+    {
+        if (loopStart is null && loopEnd is null) return;
+        loopStart = loopEnd = null;
+        LoopRangeChanged();
+    }
+
+    private void LoopRangeChanged()
+    {
+        Changed(nameof(HasLoopRange));
+        Changed(nameof(LoopRangeLabel));
+        Changed(nameof(LoopRangeMarkers));
+        Changed(nameof(ExportSizeSummary));
+        RefreshCommands();
     }
 
     // TASK-074: mixes advance with playback and end when finished or when the
@@ -2629,14 +2758,15 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
             : null;
 
     // Shows the last event key of the selected layer passed during this tick.
-    internal void ReportCrossedEvent(double previous, double next, bool wrapped)
+    internal void ReportCrossedEvent(double previous, double next, bool wrapped, double end = double.PositiveInfinity)
     {
         if (selectedSceneLayer is not { } layer || layer.AnimationEvents.Count == 0) return;
         AnimationEventKey? crossed = null;
+        var start = PlaybackRange.Start;
         foreach (var key in layer.AnimationEvents)
         {
             var time = key.TimeSeconds;
-            if (wrapped ? time > previous || time <= next : time > previous && time <= next)
+            if (wrapped ? time > previous && time <= end || time >= start && time <= next : time > previous && time <= next)
                 crossed = key;
         }
         if (crossed is null) return;
@@ -2795,6 +2925,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 // Each raster is centered on the scene point at the view center;
                 // the view applies only the layer's flips and rotation.
                 var cameras = layers.Select(layer => PlaceInView(layer.ToDocument(), width, height).Camera).ToArray();
+                var debugGeometry = IsDebugGeometryVisible;
                 var rendered = await Task.Run(
                     () => layers.Select((layer, index) =>
                     {
@@ -2811,13 +2942,27 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                             slots: layer.SlotDisplaySettings,
                             camera: cameras[index],
                             mix: mixes[index]);
-                        return (Layer: layer, Frame: frame);
+                        var scene = debugGeometry
+                            ? layer.RenderSession.RenderScene(
+                                layer.Animation,
+                                Math.Min(time, (float)layer.Duration),
+                                layer.Pma,
+                                string.IsNullOrWhiteSpace(layer.SelectedSkin) ? [] : [layer.SelectedSkin],
+                                playbackCancellation.Token,
+                                (float)layer.TrackAlpha,
+                                layer.SlotDisplaySettings,
+                                mix: mixes[index])
+                            : null;
+                        return (Layer: layer, Frame: frame, Scene: scene);
                     }).ToArray(),
                     playbackCancellation.Token);
                 if (!playbackCancellation.IsCancellationRequested && layers.All(sceneLayers.Contains))
                 {
                     foreach (var item in rendered)
+                    {
+                        if (item.Scene is not null) item.Layer.PublishScene(item.Scene);
                         item.Layer.PublishFrame(item.Frame);
+                    }
                     Changed(nameof(PreviewFrame));
                     Changed(nameof(HasRenderedPreview));
                     Changed(nameof(PreviewResolutionLabel));
@@ -3045,7 +3190,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         foreach (var command in new[]
                  {
                      OpenAssetCommand, OpenProjectCommand, ReloadCommand, ExportCommand, CancelExportCommand, ScreenshotCommand, CopyScreenshotCommand, TogglePlayCommand, StopCommand, FitCommand,
-                     RestartCommand, PreviousFrameCommand, NextFrameCommand, BackTenFramesCommand, ForwardTenFramesCommand,
+                     RestartCommand, SetLoopStartCommand, SetLoopEndCommand, ClearLoopRangeCommand, PreviousFrameCommand, NextFrameCommand, BackTenFramesCommand, ForwardTenFramesCommand,
                      UseFfmpegFromPathCommand, CopySlotParametersCommand, ShowFilteredSlotsCommand, HideFilteredSlotsCommand, ClearFilteredSlotAttachmentsCommand,
                      AddLayerCommand, AutoLayoutCommand, RemoveLayerCommand, MoveLayerUpCommand, MoveLayerDownCommand,
                      DuplicateLayerCommand, ReloadLayerCommand, CopyAllLayerParametersCommand, CopyTransformParametersCommand,
@@ -3054,6 +3199,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                  })
             ((RelayCommand)command).Refresh();
         ((ParameterCommand)OpenRecentCommand).Refresh();
+        // The timeline and Loop bind CanPlay directly.
+        Changed(nameof(CanPlay));
     }
 
     private void Changed([CallerMemberName] string? propertyName = null) =>
