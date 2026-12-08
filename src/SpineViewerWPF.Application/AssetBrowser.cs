@@ -41,6 +41,8 @@ public static class AssetBrowser
             IgnoreInaccessible = true,
             AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint
         };
+        // Folders are walked by name, files before subfolders, so a list cut at the
+        // limit is always the same one.
         var found = new List<string>();
         var truncated = false;
         var pending = new Stack<string>();
@@ -50,7 +52,7 @@ public static class AssetBrowser
             var current = pending.Pop();
             try
             {
-                foreach (var path in Directory.EnumerateFiles(current, "*", files))
+                foreach (var path in Directory.EnumerateFiles(current, "*", files).Order(StringComparer.OrdinalIgnoreCase))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     if (!IsSkeletonFile(path)) continue;
@@ -62,7 +64,7 @@ public static class AssetBrowser
                     found.Add(path);
                 }
                 if (!includeSubfolders || truncated) continue;
-                foreach (var subfolder in Directory.EnumerateDirectories(current, "*", folders))
+                foreach (var subfolder in Directory.EnumerateDirectories(current, "*", folders).OrderDescending(StringComparer.OrdinalIgnoreCase))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     pending.Push(subfolder);

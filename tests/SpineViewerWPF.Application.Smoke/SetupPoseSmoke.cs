@@ -207,6 +207,7 @@ internal static class SetupPoseSmoke
             last = current.ToArray();
             stableSince = DateTime.UtcNow;
         }
+        Check(DateTime.UtcNow - stableSince >= TimeSpan.FromMilliseconds(300), "The preview did not settle within 20 s.");
         return last;
     }
 

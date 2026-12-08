@@ -45,7 +45,7 @@ to the quick-browse and export workflow; each item still needs its own task.
 | 4 | Slot batch actions: show/hide all, clear attachment choices, scoped copy | TASK-065 |
 | 5 | GIF / WebP / APNG / MP4 export through an external FFmpeg | TASK-066 (ADR-010); FFmpeg is an optional user-installed tool |
 | 6 | Folder browser with thumbnails, filtering, and batch import | TASK-068 (thumbnails deferred) |
-| later | Debug geometry (bounds, bones first), multi-track animation, skin combinations | needs Runtime-neutral contracts across all adapters |
+| later | Debug geometry (bounds, bones first; TASK-079 implements bones and bounds), multi-track animation, skin combinations | needs Runtime-neutral contracts across all adapters |
 | later | Direct viewport selection and layer dragging | needs a tool mode; left-drag currently pans |
 | later | Non-PNG textures, nearest filtering, PSD layers, file association (UI language: TASK-077, English and Traditional Chinese, applied at restart) | separate compatibility/product tasks |
 | no | Desktop wallpaper, tray residency, auto-start, WorkerW debugging, hit-slot logging | outside the viewer product scope |
@@ -65,7 +65,7 @@ listed above are not repeated. Each item still needs its own task.
 | 4 | Auto reload on source change; recent files | Skeleton Viewer; most viewers | TASK-073 (implemented); recent files was already in `14-ui-product-design.md` scope |
 | 5 | Animation mix duration on switch; Spine event display | Skeleton Viewer, Web Player | TASK-074 (implemented on all 16 Runtime lines; approved 2026-10-07) |
 | 6 | Screenshot to system clipboard; custom background color | game-asset viewers | TASK-075 (implemented) |
-| later | Sprite-sheet export, A-B loop range, update check | Spine Editor, GIF tools | separate tasks |
+| later | Sprite-sheet export (TASK-081, implemented), A-B loop range (TASK-080, implemented), update check | Spine Editor, GIF tools | separate tasks |
 | later | Onion skin, event audio playback | Spine Editor | low value for a viewer |
 | no | Web Player HTML export; any Spine source modification | Web Player | redistribution concerns; sources stay read-only |
 

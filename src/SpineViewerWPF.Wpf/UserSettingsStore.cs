@@ -7,7 +7,7 @@ namespace SpineViewerWPF.Wpf;
 // Viewer project sidecar. A missing or unreadable file means defaults; a
 // failed write keeps the in-memory value for the current session.
 // TASK-068 adds the asset browser folder; TASK-073 adds recent files and the
-// auto-reload preference.
+// auto-reload preference; TASK-079 adds the debug geometry views.
 public sealed class UserSettingsStore
 {
     public const int MaxRecentFiles = 10;
@@ -20,6 +20,8 @@ public sealed class UserSettingsStore
     private bool autoReload = true;
     private bool showAxes = true;
     private bool showExportFrame = true;
+    private bool showBones;
+    private bool showBounds;
     private double mixDuration;
     private string language = UiLanguage.System;
 
@@ -41,6 +43,8 @@ public sealed class UserSettingsStore
             autoReload = document?.AutoReload ?? true;
             showAxes = document?.ShowAxes ?? true;
             showExportFrame = document?.ShowExportFrame ?? true;
+            showBones = document?.ShowBones ?? false;
+            showBounds = document?.ShowBounds ?? false;
             mixDuration = ClampMix(document?.MixDuration ?? 0);
             language = UiLanguage.Normalize(document?.Language);
         }
@@ -53,6 +57,8 @@ public sealed class UserSettingsStore
             autoReload = true;
             showAxes = true;
             showExportFrame = true;
+            showBones = false;
+            showBounds = false;
             mixDuration = 0;
             language = UiLanguage.System;
         }
@@ -82,6 +88,10 @@ public sealed class UserSettingsStore
     // TASK-071: viewport guides.
     public bool ShowAxes => showAxes;
     public bool ShowExportFrame => showExportFrame;
+
+    // TASK-079: preview-only debug geometry.
+    public bool ShowBones => showBones;
+    public bool ShowBounds => showBounds;
 
     // TASK-074: preview crossfade when the animation changes, 0 to 5 seconds; 0 is off.
     public double MixDuration => mixDuration;
@@ -144,6 +154,18 @@ public sealed class UserSettingsStore
         return Save();
     }
 
+    public bool SetShowBones(bool value)
+    {
+        showBones = value;
+        return Save();
+    }
+
+    public bool SetShowBounds(bool value)
+    {
+        showBounds = value;
+        return Save();
+    }
+
     public bool SetMixDuration(double value)
     {
         mixDuration = ClampMix(value);
@@ -170,7 +192,7 @@ public sealed class UserSettingsStore
             File.WriteAllText(
                 temporary,
                 JsonSerializer.Serialize(
-                    new SettingsDocument(1, ffmpegPath, browserFolder, browserIncludeSubfolders, recentFiles, autoReload, showAxes, showExportFrame, mixDuration, language),
+                    new SettingsDocument(1, ffmpegPath, browserFolder, browserIncludeSubfolders, recentFiles, autoReload, showAxes, showExportFrame, mixDuration, language, showBones, showBounds),
                     JsonOptions));
             File.Move(temporary, path, overwrite: true);
             return true;
@@ -191,5 +213,7 @@ public sealed class UserSettingsStore
         bool? ShowAxes = null,
         bool? ShowExportFrame = null,
         double? MixDuration = null,
-        string? Language = null);
+        string? Language = null,
+        bool? ShowBones = null,
+        bool? ShowBounds = null);
 }
