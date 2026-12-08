@@ -45,7 +45,7 @@ to the quick-browse and export workflow; each item still needs its own task.
 | 4 | Slot batch actions: show/hide all, clear attachment choices, scoped copy | TASK-065 |
 | 5 | GIF / WebP / APNG / MP4 export through an external FFmpeg | TASK-066 (ADR-010); FFmpeg is an optional user-installed tool |
 | 6 | Folder browser with thumbnails, filtering, and batch import | TASK-068 (thumbnails deferred) |
-| later | Debug geometry (bounds, bones first; TASK-079 implements bones and bounds), multi-track animation, skin combinations | needs Runtime-neutral contracts across all adapters |
+| later | Debug geometry (bounds, bones first; TASK-079 implements bones and bounds), multi-track animation, skin combinations (TASK-083, implemented) | needs Runtime-neutral contracts across all adapters |
 | later | Direct viewport selection and layer dragging | needs a tool mode; left-drag currently pans |
 | later | Non-PNG textures, nearest filtering, PSD layers, file association (UI language: TASK-077, English and Traditional Chinese, applied at restart) | separate compatibility/product tasks |
 | no | Desktop wallpaper, tray residency, auto-start, WorkerW debugging, hit-slot logging | outside the viewer product scope |

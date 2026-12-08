@@ -89,6 +89,8 @@ static class ViewportCameraSmoke
         shell.FitCommand.Execute(null);
         Check(Math.Abs(shell.ViewportZoom - expectedZoom) < 0.01 && Math.Abs(shell.ViewportPanX) < 0.5, "Fit did not restore the content fit.");
 
+        // Paused: the preview and Screenshot must show the same time.
+        shell.IsPlaying = false;
         shell.PanViewport(40, 0);
         await Until(() => shell.PreviewFrame is { } frame && CentroidX(frame) > frame.Width / 2d + 20, "The CPU preview ignored viewport pan.");
         await Task.Delay(100);
@@ -113,7 +115,6 @@ static class ViewportCameraSmoke
         // TASK-079: debug geometry is off by default, remembered, refreshed by the
         // CPU preview while on, and never part of Screenshot.
         Check(!shell.ShowBones && !shell.ShowBounds, "Debug geometry defaults were wrong.");
-        shell.IsPlaying = false;
         await Task.Delay(200);
         var plainPreview = shell.PreviewFrame!;
         var shellLayer = shell.SceneLayers.Single();
@@ -154,7 +155,9 @@ static class ViewportCameraSmoke
     private static RenderedFrame Read(string path)
     {
         var decoder = new System.Windows.Media.Imaging.PngBitmapDecoder(
-            new Uri(path), System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
+            new Uri(path),
+            // WPF caches decoded images by URI, and capture.png is written twice.
+            System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat | System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreImageCache,
             System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
         var source = new System.Windows.Media.Imaging.FormatConvertedBitmap(decoder.Frames[0], System.Windows.Media.PixelFormats.Bgra32, null, 0);
         var pixels = new byte[source.PixelWidth * source.PixelHeight * 4];

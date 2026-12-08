@@ -74,6 +74,7 @@ public sealed class Adapter : IRuntimeAdapter
         private LoadedAsset asset;
         private readonly Skeleton skeleton;
         private readonly AnimationStateData stateData;
+        private readonly SkinCombiner skins = new SkinCombiner();
 
         public RenderSession(LoadedAsset asset)
         {
@@ -121,14 +122,12 @@ public sealed class Adapter : IRuntimeAdapter
             var animation = request.Animation == "" ? null
                 : loaded.Data.FindAnimation(request.Animation)
                     ?? throw new InvalidDataException($"Animation not found: {request.Animation}");
-            if (request.Skins.Count > 1)
-                throw new NotSupportedException("This vertical slice supports at most one skin.");
 
             skeleton.Skin = null;
             skeleton.SetupPose();
-            if (request.Skins.Count == 1)
+            if (request.Skins.Count > 0)
             {
-                skeleton.SetSkin(request.Skins[0]);
+                skins.Apply(skeleton, request.Skins);
                 skeleton.SetupPoseSlots();
             }
 

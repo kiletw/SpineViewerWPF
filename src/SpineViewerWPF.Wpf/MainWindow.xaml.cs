@@ -45,6 +45,7 @@ public partial class MainWindow : Window
     private bool viewportPanning;
     private string? appliedTheme;
     private FloatingPanelWindow? browsePanelWindow;
+    private long skinsPopupClosedAt;
     private FloatingPanelWindow? inspectorPanelWindow;
     private bool isClosing;
     private (WindowState State, WindowStyle Style, ResizeMode ResizeMode)? windowBeforeFullScreen;
@@ -330,6 +331,22 @@ public partial class MainWindow : Window
 
         if (DataContext is ShellViewModel viewModel)
             viewModel.ToggleInspectorCommand.Execute(null);
+    }
+
+    // TASK-083: the click that closes the skins popup must not reopen it.
+    private void ToggleSkinsPopup(object sender, RoutedEventArgs e)
+    {
+        if (Environment.TickCount64 - skinsPopupClosedAt < 250) return;
+        SkinsPopup.PlacementTarget = CombineSkinsButton;
+        // Right-align with the button: it sits at the window's right edge.
+        SkinsPopup.HorizontalOffset = CombineSkinsButton.ActualWidth - ((FrameworkElement)SkinsPopup.Child).Width;
+        SkinsPopup.IsOpen = true;
+    }
+
+    private void SkinsPopupClosed(object? sender, EventArgs e)
+    {
+        skinsPopupClosedAt = Environment.TickCount64;
+        if (DataContext is ShellViewModel { SelectedSceneLayer: { } layer }) layer.SkinFilter = "";
     }
 
     private void FloatBrowsePanel(object sender, RoutedEventArgs e)

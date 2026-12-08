@@ -166,7 +166,17 @@ public sealed record SceneLayerDocument(
     int ZIndex,
     double? TrackAlpha = null,
     bool? Pma = null,
-    IReadOnlyList<SlotDisplayDocument>? Slots = null);
+    IReadOnlyList<SlotDisplayDocument>? Slots = null,
+    // TASK-083: skins merged over SelectedSkin in order; a later skin wins.
+    IReadOnlyList<string>? ExtraSkins = null)
+{
+    // Every skin of the layer in merge order, without blanks and repeats.
+    public IReadOnlyList<string> AllSkins() =>
+        new[] { SelectedSkin }.Concat(ExtraSkins ?? [])
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+}
 
 public sealed record AnimationExportRequest(
     string SkeletonPath,

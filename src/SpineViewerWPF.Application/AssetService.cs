@@ -705,7 +705,7 @@ public sealed class AssetService
                 }
                 IReadOnlyList<string> skins = request.SceneLayers is null
                     ? request.Skins ?? []
-                    : string.IsNullOrWhiteSpace(item.Layer.SelectedSkin) ? [] : [item.Layer.SelectedSkin];
+                    : item.Layer.AllSkins();
                 opened.Add(new FramedLayer(item.Layer, session.Session, animation?.DurationSeconds ?? 0, skins));
             }
 
@@ -949,7 +949,7 @@ public sealed class AssetService
                 }
                 IReadOnlyList<string> skins = single
                     ? request.Skins ?? []
-                    : string.IsNullOrWhiteSpace(item.Layer.SelectedSkin) ? [] : [item.Layer.SelectedSkin];
+                    : item.Layer.AllSkins();
                 openedLayers.Add((item.Layer, opened.Session, animation?.DurationSeconds ?? 0, skins,
                     SceneCamera.Place(item.Layer, 0, 0, 1, request.Width, request.Height)));
             }

@@ -91,6 +91,10 @@
     <sys:String x:Key="Text.Transform">變換</sys:String>
     <sys:String x:Key="Text.Slots">插槽</sys:String>
     <sys:String x:Key="Text.Skin">皮膚</sys:String>
+    <sys:String x:Key="Text.CombineSkins">組合皮膚</sys:String>
+    <sys:String x:Key="Text.CombineSkinsHint">同時顯示多個皮膚。兩個皮膚用到同一個插槽時，以最後勾選的為準。</sys:String>
+    <sys:String x:Key="Text.ClearExtraSkins">清除</sys:String>
+    <sys:String x:Key="Text.FilterSkins">篩選皮膚</sys:String>
     <sys:String x:Key="Text.FilterAnimations">篩選動畫</sys:String>
     <sys:String x:Key="Text.FilterSlots">篩選插槽</sys:String>
     <sys:String x:Key="Text.Attachment">附件</sys:String>

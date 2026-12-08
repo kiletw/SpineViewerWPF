@@ -1781,6 +1781,70 @@
                                 </Grid.RowDefinitions>
                                 <DockPanel Grid.Row="0" Margin="0,0,0,8" AutomationProperties.AutomationId="Main.Scene.LayerSkin">
                                     <TextBlock Text="{DynamicResource Text.Skin}" Style="{StaticResource PropertyLabel}" Width="44" />
+                                    <Button x:Name="CombineSkinsButton"
+                                            DockPanel.Dock="Right"
+                                            Style="{StaticResource ButtonBase}"
+                                            MinWidth="34" MinHeight="26" Padding="6,2" Margin="6,0,0,0"
+                                            Content="{Binding SelectedSceneLayer.ExtraSkinsLabel}"
+                                            IsEnabled="{Binding SelectedSceneLayer.CanCombineSkins, FallbackValue=False}"
+                                            ToolTip="{DynamicResource Text.CombineSkinsHint}"
+                                            Click="ToggleSkinsPopup"
+                                            AutomationProperties.Name="{DynamicResource Text.CombineSkins}"
+                                            AutomationProperties.AutomationId="Main.Asset.CombineSkins" />
+                                    <Popup x:Name="SkinsPopup"
+                                           Placement="Bottom"
+                                           StaysOpen="False"
+                                           AllowsTransparency="True"
+                                           Closed="SkinsPopupClosed">
+                                        <Border Width="264" MaxHeight="380" Margin="0,2,0,0" Padding="10"
+                                                Background="{DynamicResource PanelBrush}"
+                                                BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="3">
+                                            <DockPanel>
+                                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource ButtonBase}" MinHeight="24" Padding="8,2" FontSize="12"
+                                                            Content="{DynamicResource Text.ClearExtraSkins}"
+                                                            IsEnabled="{Binding SelectedSceneLayer.HasExtraSkins, FallbackValue=False}"
+                                                            Command="{Binding ClearExtraSkinsCommand}"
+                                                            AutomationProperties.AutomationId="Main.Asset.ClearExtraSkins" />
+                                                    <TextBlock Text="{DynamicResource Text.CombineSkins}" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                                </DockPanel>
+                                                <TextBox DockPanel.Dock="Top" Margin="0,0,0,6"
+                                                         Text="{Binding SelectedSceneLayer.SkinFilter, UpdateSourceTrigger=PropertyChanged}"
+                                                         ToolTip="{DynamicResource Text.FilterSkins}"
+                                                         AutomationProperties.Name="{DynamicResource Text.FilterSkins}"
+                                                         AutomationProperties.AutomationId="Main.Asset.SkinSearch" />
+                                                <TextBlock DockPanel.Dock="Bottom" Margin="0,6,0,0" FontSize="11.5" TextWrapping="Wrap"
+                                                           Style="{StaticResource MutedText}"
+                                                           Text="{Binding SelectedSceneLayer.AppliedSkinsLabel}"
+                                                           MaxHeight="48" TextTrimming="CharacterEllipsis"
+                                                           AutomationProperties.AutomationId="Main.Asset.AppliedSkins" />
+                                                <ListBox ItemsSource="{Binding SelectedSceneLayer.FilteredSkinOptions}"
+                                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                         AutomationProperties.Name="{DynamicResource Text.CombineSkins}"
+                                                         AutomationProperties.AutomationId="Main.Asset.SkinOptions">
+                                                    <ListBox.ItemContainerStyle>
+                                                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                                            <Setter Property="Padding" Value="2,1" />
+                                                            <Setter Property="Margin" Value="0" />
+                                                            <Setter Property="Focusable" Value="False" />
+                                                        </Style>
+                                                    </ListBox.ItemContainerStyle>
+                                                    <ListBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <CheckBox Content="{Binding Name}"
+                                                                      IsChecked="{Binding IsIncluded, Mode=TwoWay}"
+                                                                      IsEnabled="{Binding CanToggle}"
+                                                                      ToolTip="{Binding Name}"
+                                                                      AutomationProperties.Name="{Binding Name}"
+                                                                      AutomationProperties.AutomationId="Main.Asset.SkinOption" />
+                                                        </DataTemplate>
+                                                    </ListBox.ItemTemplate>
+                                                </ListBox>
+                                            </DockPanel>
+                                        </Border>
+                                    </Popup>
                                     <ComboBox ItemsSource="{Binding SelectedSceneLayer.Skins}"
                                               SelectedItem="{Binding SelectedSceneLayer.SelectedSkin, Mode=TwoWay}"
                                               AutomationProperties.Name="{DynamicResource Text.Skin}"

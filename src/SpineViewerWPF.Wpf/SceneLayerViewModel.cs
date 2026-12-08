@@ -30,7 +30,11 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
     private readonly IReadOnlyDictionary<string, double> animationDurations;
     private readonly IReadOnlyDictionary<string, IReadOnlyList<AnimationEventKey>> animationEvents;
     private string animation;
-    private string selectedSkin;
+    // TASK-083: the main skin first, then extra skins in merge order. Replaced as a
+    // whole because render tasks read it off the UI thread.
+    private string[] appliedSkins;
+    private string skinFilter = "";
+    private IReadOnlyList<SkinOptionViewModel>? filteredSkinOptions;
     private RenderedFrame? previewFrame;
     private PreviewSceneFrame? previewScene;
     private double modelX;
@@ -57,7 +61,8 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
         AssetRenderSession renderSession,
         int zIndex,
         Action? changed = null,
-        Action? changing = null)
+        Action? changing = null,
+        IEnumerable<string>? extraSkins = null)
     {
         SkeletonPath = inspection.Asset.SkeletonPath;
         AtlasPath = inspection.Asset.AtlasPath;
@@ -70,7 +75,8 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
             item => item.Events ?? (IReadOnlyList<AnimationEventKey>)[],
             StringComparer.Ordinal);
         this.animation = animation;
-        this.selectedSkin = selectedSkin;
+        appliedSkins = CombineSkins(selectedSkin, extraSkins);
+        SkinOptions = Skins.Select(name => new SkinOptionViewModel(this, name)).ToArray();
         this.previewFrame = previewFrame;
         RenderSession = renderSession;
         this.zIndex = zIndex;
@@ -105,16 +111,77 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
 
     public string SelectedSkin
     {
-        get => selectedSkin;
+        get => appliedSkins[0];
         set
         {
-            if (string.IsNullOrWhiteSpace(value) || !Skins.Contains(value, StringComparer.Ordinal) || selectedSkin == value) return;
+            if (string.IsNullOrWhiteSpace(value) || !Skins.Contains(value, StringComparer.Ordinal) || SelectedSkin == value) return;
             changing?.Invoke();
-            selectedSkin = value;
-            Changed(nameof(SelectedSkin));
+            SetSkins(value, ExtraSkins);
             changed?.Invoke();
         }
     }
+
+    public IReadOnlyList<string> AppliedSkins => appliedSkins;
+    public IReadOnlyList<string> ExtraSkins => appliedSkins[1..];
+    public bool HasExtraSkins => appliedSkins.Length > 1;
+    public bool CanCombineSkins => Skins.Count > 1;
+    public string ExtraSkinsLabel => HasExtraSkins ? $"+{appliedSkins.Length - 1}" : "+";
+    public string AppliedSkinsLabel => string.Join(" + ", appliedSkins);
+    public IReadOnlyList<SkinOptionViewModel> SkinOptions { get; }
+    public IReadOnlyList<SkinOptionViewModel> FilteredSkinOptions => filteredSkinOptions ??= SkinOptions
+        .Where(option => option.Name.Contains(skinFilter, StringComparison.OrdinalIgnoreCase))
+        .ToArray();
+
+    public string SkinFilter
+    {
+        get => skinFilter;
+        set
+        {
+            var next = value ?? "";
+            if (skinFilter == next) return;
+            skinFilter = next;
+            filteredSkinOptions = null;
+            Changed();
+            Changed(nameof(FilteredSkinOptions));
+        }
+    }
+
+    // A newly checked skin goes last, so it shows over the ones before it.
+    internal void SetExtraSkin(string name, bool included)
+    {
+        if (name == SelectedSkin || !Skins.Contains(name, StringComparer.Ordinal)
+            || included == appliedSkins.Contains(name, StringComparer.Ordinal)) return;
+        changing?.Invoke();
+        SetSkins(SelectedSkin, included ? [.. ExtraSkins, name] : ExtraSkins.Where(skin => skin != name));
+        changed?.Invoke();
+    }
+
+    internal bool ClearExtraSkins()
+    {
+        if (!HasExtraSkins) return false;
+        changing?.Invoke();
+        SetSkins(SelectedSkin, null);
+        changed?.Invoke();
+        return true;
+    }
+
+    private void SetSkins(string main, IEnumerable<string>? extra)
+    {
+        appliedSkins = CombineSkins(main, extra);
+        Changed(nameof(SelectedSkin));
+        Changed(nameof(AppliedSkins));
+        Changed(nameof(ExtraSkins));
+        Changed(nameof(HasExtraSkins));
+        Changed(nameof(ExtraSkinsLabel));
+        Changed(nameof(AppliedSkinsLabel));
+        foreach (var option in SkinOptions) option.Refresh();
+    }
+
+    // Extra skins the asset does not have are dropped, as an unknown main skin is.
+    private string[] CombineSkins(string main, IEnumerable<string>? extra) =>
+        new[] { main }.Concat((extra ?? []).Where(name => name != main && Skins.Contains(name, StringComparer.Ordinal)))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
 
     public double Duration => animationDurations.TryGetValue(Animation, out var duration) ? duration : 0;
 
@@ -232,9 +299,8 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
     internal void SetPlayback(string animation, string selectedSkin)
     {
         this.animation = animation;
-        this.selectedSkin = selectedSkin;
+        SetSkins(selectedSkin, ExtraSkins);
         Changed(nameof(Animation));
-        Changed(nameof(SelectedSkin));
         Changed(nameof(Duration));
         Changed(nameof(AnimationEvents));
     }
@@ -257,6 +323,9 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
 
     internal void ApplyDocument(SceneLayerDocument document, double? fallbackTrackAlpha = null)
     {
+        // TASK-083: Undo and Redo restore the animation and skins too.
+        if (document.Animation == "" || animationDurations.ContainsKey(document.Animation)) animation = document.Animation;
+        SetSkins(Skins.Contains(document.SelectedSkin, StringComparer.Ordinal) ? document.SelectedSkin : SelectedSkin, document.ExtraSkins);
         modelX = document.ModelX;
         modelY = document.ModelY;
         modelScale = document.ModelScale;
@@ -303,7 +372,7 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
         if (scope is LayerParameterScope.All or LayerParameterScope.Appearance)
         {
             if (Animations.Contains(source.Animation, StringComparer.Ordinal)) animation = source.Animation;
-            if (Skins.Contains(source.SelectedSkin, StringComparer.Ordinal)) selectedSkin = source.SelectedSkin;
+            SetSkins(Skins.Contains(source.SelectedSkin, StringComparer.Ordinal) ? source.SelectedSkin : SelectedSkin, source.ExtraSkins);
         }
 
         if (scope is LayerParameterScope.All or LayerParameterScope.Appearance or LayerParameterScope.Slots)
@@ -414,7 +483,8 @@ public sealed class SceneLayerViewModel : INotifyPropertyChanged, IDisposable
         ZIndex,
         TrackAlpha,
         Pma,
-        Slots.Select(slot => new SlotDisplayDocument(slot.Name, slot.IsVisible, slot.Opacity, slot.AttachmentName)).ToArray());
+        Slots.Select(slot => new SlotDisplayDocument(slot.Name, slot.IsVisible, slot.Opacity, slot.AttachmentName)).ToArray(),
+        HasExtraSkins ? ExtraSkins : null);
 
     private void AddSlot(SlotDescriptor descriptor)
     {

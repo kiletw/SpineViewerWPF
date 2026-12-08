@@ -37,7 +37,8 @@ static class Cli
                 "render" => Render(service, args[1], Options.Parse(
                     args[2..],
                     ["atlas", "runtime", "animation", "time", "output", "width", "height", "skin", "overwrite", "pma"],
-                    ["overwrite", "pma"])),
+                    ["overwrite", "pma"],
+                    ["skin"])),
                 _ => throw new ArgumentException(Usage)
             };
         }
@@ -89,7 +90,7 @@ static class Cli
             options.Require("output"),
             options.Has("overwrite"),
             options.Has("pma"),
-            options.Get("skin") is { } skin ? [skin] : []);
+            options.GetAll("skin"));
 
         Console.WriteLine(JsonSerializer.Serialize(new
         {
@@ -116,20 +117,22 @@ static class Cli
           spineviewerwpf inspect <skeleton> [--atlas <path>] [--runtime <line>] [--format json]
           spineviewerwpf render <skeleton> --animation <name> --time <seconds> --output <png>
               [--atlas <path>] [--runtime <line>] [--width <pixels>] [--height <pixels>]
-              [--skin <name>] [--overwrite] [--pma]
+              [--skin <name>]... [--overwrite] [--pma]
         """;
 }
 
-sealed class Options(Dictionary<string, string?> values)
+sealed class Options(Dictionary<string, string?> values, IReadOnlyDictionary<string, List<string>> repeated)
 {
     public string? Get(string name) => values.GetValueOrDefault(name);
+    public IReadOnlyList<string> GetAll(string name) => repeated.TryGetValue(name, out var all) ? all : [];
     public bool Has(string name) => values.ContainsKey(name);
     public string Require(string name) => Get(name) ?? throw new ArgumentException($"--{name} is required.");
 
-    public static Options Parse(string[] args, string[] allowed, string[]? flags = null)
+    public static Options Parse(string[] args, string[] allowed, string[]? flags = null, string[]? repeatable = null)
     {
         var flagSet = (flags ?? []).ToHashSet(StringComparer.Ordinal);
         var values = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var repeated = (repeatable ?? []).ToDictionary(name => name, _ => new List<string>(), StringComparer.Ordinal);
         for (var i = 0; i < args.Length; i++)
         {
             if (!args[i].StartsWith("--", StringComparison.Ordinal))
@@ -138,11 +141,16 @@ sealed class Options(Dictionary<string, string?> values)
             var name = args[i][2..];
             if (!allowed.Contains(name, StringComparer.Ordinal))
                 throw new ArgumentException($"Unknown option: --{name}");
+            if (repeated.TryGetValue(name, out var all))
+            {
+                all.Add(i + 1 < args.Length ? args[++i] : throw new ArgumentException($"--{name} requires a value."));
+                continue;
+            }
             if (!values.TryAdd(name, flagSet.Contains(name) ? null : i + 1 < args.Length ? args[++i] : null))
                 throw new ArgumentException($"Duplicate option: --{name}");
             if (!flagSet.Contains(name) && values[name] is null)
                 throw new ArgumentException($"--{name} requires a value.");
         }
-        return new Options(values);
+        return new Options(values, repeated);
     }
 }

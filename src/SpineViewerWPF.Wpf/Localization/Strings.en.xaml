@@ -90,6 +90,10 @@
     <sys:String x:Key="Text.Transform">Transform</sys:String>
     <sys:String x:Key="Text.Slots">Slots</sys:String>
     <sys:String x:Key="Text.Skin">Skin</sys:String>
+    <sys:String x:Key="Text.CombineSkins">Combine skins</sys:String>
+    <sys:String x:Key="Text.CombineSkinsHint">Show more skins together with this one. Where two skins fill the same slot, the one checked last wins.</sys:String>
+    <sys:String x:Key="Text.ClearExtraSkins">Clear</sys:String>
+    <sys:String x:Key="Text.FilterSkins">Filter skins</sys:String>
     <sys:String x:Key="Text.FilterAnimations">Filter animations</sys:String>
     <sys:String x:Key="Text.FilterSlots">Filter slots</sys:String>
     <sys:String x:Key="Text.Attachment">Attachment</sys:String>

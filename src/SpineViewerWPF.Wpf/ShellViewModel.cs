@@ -120,7 +120,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     private int exportTotalFrames;
     private int sceneLayerOperationInProgress;
     private int loadGeneration;
-    private readonly Dictionary<string, (string Animation, string Skin)> assetSelections = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Animation, IReadOnlyList<string> Skins)> assetSelections = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? exportCancellation;
     private bool disposed;
     private bool sceneDirty;
@@ -294,6 +294,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         ShowFilteredSlotsCommand = new RelayCommand(() => ApplySlotBatch(SlotBatchAction.Show), () => HasSelectedSceneLayer);
         HideFilteredSlotsCommand = new RelayCommand(() => ApplySlotBatch(SlotBatchAction.Hide), () => HasSelectedSceneLayer);
         ClearFilteredSlotAttachmentsCommand = new RelayCommand(() => ApplySlotBatch(SlotBatchAction.ClearAttachments), () => HasSelectedSceneLayer);
+        ClearExtraSkinsCommand = new RelayCommand(() => selectedSceneLayer?.ClearExtraSkins());
         PasteLayerParametersCommand = new RelayCommand(PasteLayerParameters, () => HasSelectedSceneLayer && layerParameterClipboard is not null);
         ScreenshotCommand = new RelayCommand(
             CaptureScreenshot,
@@ -389,6 +390,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     public ICommand CopyRenderParametersCommand { get; }
     public ICommand CopyAppearanceParametersCommand { get; }
     public ICommand CopySlotParametersCommand { get; }
+    public ICommand ClearExtraSkinsCommand { get; }
     public ICommand PasteLayerParametersCommand { get; }
     public ICommand ShowFilteredSlotsCommand { get; }
     public ICommand HideFilteredSlotsCommand { get; }
@@ -1298,11 +1300,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         return union;
     }
 
-    // An open asset or project fits once every visible layer has a scene.
+    // An open asset or project fits once every visible layer has a scene and
+    // something is drawn: an asset whose default skin is empty fits when the first
+    // skin shows (TASK-083), unless the user has moved the view by then.
     private void FitIfPending()
     {
         if (!fitPending || disposed) return;
-        if (sceneLayers.Any(layer => layer.IsVisible && layer.PreviewScene is null)) return;
+        if (sceneLayers.Any(layer => layer.IsVisible && layer.PreviewScene is null) || SceneContentBounds() is null) return;
         fitPending = false;
         FitToContent();
         // The CPU frames rendered while opening predate the camera.
@@ -1337,6 +1341,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
     // it re-renders; the GPU preview only redraws.
     private void NotifyViewportChanged()
     {
+        fitPending = false;
         if (!UseGpuPreview) QueuePreviewRender();
         Changed(nameof(ViewportZoom));
         Changed(nameof(ViewportZoomLabel));
@@ -1467,7 +1472,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                             layer.Placement.FrameWidth,
                             layer.Placement.FrameHeight,
                             document.Pma ?? false,
-                            string.IsNullOrWhiteSpace(document.SelectedSkin) ? [] : [document.SelectedSkin],
+                            document.AllSkins(),
                             snapshot.CancellationToken,
                             (float)(document.TrackAlpha ?? 1),
                             slots: document.Slots,
@@ -1842,21 +1847,19 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 ? document.Animation
                 : opened.Inspection.Animations.FirstOrDefault()?.Name
                     ?? "";
-            var skin = opened.Inspection.Skins.Contains(document.SelectedSkin, StringComparer.Ordinal)
-                ? document.SelectedSkin
-                : opened.Inspection.Skins.FirstOrDefault() ?? "default";
+            var skins = ResolveSkins(opened.Inspection, document.AllSkins());
             var duration = opened.Inspection.Animations.FirstOrDefault(item => item.Name == animation)?.DurationSeconds ?? 0;
-            var normalized = document with { Animation = animation, SelectedSkin = skin, ZIndex = zIndex };
+            var normalized = document with { Animation = animation, SelectedSkin = skins[0], ExtraSkins = skins.Skip(1).ToArray(), ZIndex = zIndex };
             var frame = session.RenderFrame(
                 animation,
                 duration / 2,
                 previewPixelWidth,
                 previewPixelHeight,
                 normalized.Pma ?? false,
-                [skin],
+                skins,
                 trackAlpha: (float)(normalized.TrackAlpha ?? 1),
                 slots: normalized.Slots);
-            var layer = new SceneLayerViewModel(opened.Inspection, animation, skin, frame, session, zIndex, SceneLayerChanged, SceneLayerChanging);
+            var layer = new SceneLayerViewModel(opened.Inspection, animation, skins[0], frame, session, zIndex, SceneLayerChanged, SceneLayerChanging);
             layer.ApplyDocument(normalized);
             return layer;
         }
@@ -1969,7 +1972,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private SceneLayerViewModel InspectAndRenderLayer(string path, (string? Animation, string? Skin) remembered)
+    private SceneLayerViewModel InspectAndRenderLayer(string path, (string? Animation, IReadOnlyList<string>? Skins) remembered)
     {
         AssetRenderSession? session = null;
         try
@@ -1979,23 +1982,23 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
             var result = opened.Inspection;
             var selection = ResolveSelection(result, remembered);
             var animation = result.Animations.FirstOrDefault(item => item.Name == selection.Animation);
-            var skin = selection.Skin;
             var frame = session.RenderFrame(
                 selection.Animation,
                 (animation?.DurationSeconds ?? 0) / 2,
                 previewPixelWidth,
                 previewPixelHeight,
                 false,
-                [skin]);
+                selection.Skins);
             return new SceneLayerViewModel(
                 result,
                 selection.Animation,
-                skin,
+                selection.Skins[0],
                 frame,
                 session,
                 sceneLayers.Count,
                 SceneLayerChanged,
-                SceneLayerChanging);
+                SceneLayerChanging,
+                selection.Skins.Skip(1));
         }
         catch
         {
@@ -2076,6 +2079,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         Changed(nameof(Duration));
         Changed(nameof(PlaybackTimeLabel));
         QueuePreviewRender();
+        // The CPU preview publishes no scene of its own for a pending fit to use.
+        if (fitPending && !UseGpuPreview) QueueSlotMetadata(reload: true);
     }
 
     private void SceneLayerChanging()
@@ -2098,21 +2103,30 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         sceneLayers.FirstOrDefault()?.SetTransform(ModelX, ModelY, ModelScale, ModelRotation, FlipX, FlipY);
     }
 
-    private static (string Animation, string Skin) ResolveSelection(
-        InspectResult result, (string? Animation, string? Skin) remembered) => (
+    private static (string Animation, IReadOnlyList<string> Skins) ResolveSelection(
+        InspectResult result, (string? Animation, IReadOnlyList<string>? Skins) remembered) => (
         result.Animations.Any(item => item.Name == remembered.Animation)
             ? remembered.Animation! : result.Animations.FirstOrDefault()?.Name ?? "",
-        result.Skins.Contains(remembered.Skin, StringComparer.Ordinal)
-            ? remembered.Skin! : result.Skins.FirstOrDefault() ?? "default");
+        ResolveSkins(result, remembered.Skins ?? []));
+
+    // TASK-083: the wanted skins the asset has, main skin first. A missing main skin
+    // falls back to the asset's first skin; missing extra skins are dropped.
+    private static IReadOnlyList<string> ResolveSkins(InspectResult result, IReadOnlyList<string> wanted)
+    {
+        var main = wanted.Count > 0 && result.Skins.Contains(wanted[0], StringComparer.Ordinal)
+            ? wanted[0]
+            : result.Skins.FirstOrDefault() ?? "default";
+        return [main, .. wanted.Skip(1).Where(name => name != main && result.Skins.Contains(name, StringComparer.Ordinal))];
+    }
 
     private void RememberCurrentSelections()
     {
         // Only live, successfully applied layers participate. Selected layer wins
         // when the same canonical asset path occurs more than once.
         foreach (var layer in sceneLayers)
-            assetSelections[layer.SkeletonPath] = (layer.Animation, layer.SelectedSkin);
+            assetSelections[layer.SkeletonPath] = (layer.Animation, layer.AppliedSkins);
         if (selectedSceneLayer is { } selected && sceneLayers.Contains(selected))
-            assetSelections[selected.SkeletonPath] = (selected.Animation, selected.SelectedSkin);
+            assetSelections[selected.SkeletonPath] = (selected.Animation, selected.AppliedSkins);
     }
 
     private void ClearSceneLayers()
@@ -2170,9 +2184,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 Path.GetFileName(output),
                 false,
                 primaryLayer?.Pma ?? false,
-                string.IsNullOrWhiteSpace(primaryLayer?.SelectedSkin ?? SelectedSkin)
-                    ? []
-                    : [primaryLayer?.SelectedSkin ?? SelectedSkin],
+                primaryLayer?.AppliedSkins ?? (string.IsNullOrWhiteSpace(SelectedSkin) ? [] : [SelectedSkin]),
                 (float)(primaryLayer?.TrackAlpha ?? 1),
                 primaryLayer?.SlotDisplaySettings,
                 sceneLayerSnapshot,
@@ -2295,7 +2307,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         {
             assetSelections.TryGetValue(Path.GetFullPath(path), out var remembered);
             string? atlasOverride = atlasPath;
-            (InspectResult Result, AssetRenderSession? Session, RenderedFrame? Frame, string? RenderError, string Animation, string Skin) opened;
+            (InspectResult Result, AssetRenderSession? Session, RenderedFrame? Frame, string? RenderError, string Animation, IReadOnlyList<string> Skins) opened;
             while (true)
             {
                 try
@@ -2315,7 +2327,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 opened.Session?.Dispose();
                 return;
             }
-            ApplyAsset(opened.Result, opened.Session, opened.Frame, opened.RenderError, opened.Animation, opened.Skin);
+            ApplyAsset(opened.Result, opened.Session, opened.Frame, opened.RenderError, opened.Animation, opened.Skins);
             RememberCurrentSelections();
             RecordRecentFile(opened.Result.Asset.SkeletonPath);
         }
@@ -2430,9 +2442,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                         ? document.Animation
                         : opened.Inspection.Animations.FirstOrDefault()?.Name
                             ?? "";
-                    var skin = opened.Inspection.Skins.Contains(document.SelectedSkin, StringComparer.Ordinal)
-                        ? document.SelectedSkin
-                        : opened.Inspection.Skins.FirstOrDefault() ?? "default";
+                    var skins = ResolveSkins(opened.Inspection, document.AllSkins());
                     var duration = opened.Inspection.Animations.FirstOrDefault(item => item.Name == animation)?.DurationSeconds ?? 0;
                     var layerTrackAlpha = document.TrackAlpha ?? (documentIndex == 0 ? project.TrackAlpha : 1);
                     var layerPma = document.Pma ?? false;
@@ -2442,21 +2452,21 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                         previewPixelWidth,
                         previewPixelHeight,
                         layerPma,
-                        [skin],
+                        skins,
                         trackAlpha: (float)layerTrackAlpha,
                         slots: document.Slots);
 
                     var layer = new SceneLayerViewModel(
                         opened.Inspection,
                         animation,
-                        skin,
+                        skins[0],
                         frame,
                         session,
                         document.ZIndex,
                         SceneLayerChanged,
                         SceneLayerChanging);
                     layer.ApplyDocument(
-                        document with { Animation = animation, SelectedSkin = skin },
+                        document with { Animation = animation, SelectedSkin = skins[0], ExtraSkins = skins.Skip(1).ToArray() },
                         documentIndex == 0 ? project.TrackAlpha : null);
                     layers.Add((layer, opened.Inspection));
                 }
@@ -2553,10 +2563,10 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         RefreshCommands();
     }
 
-    private (InspectResult Result, AssetRenderSession? Session, RenderedFrame? Frame, string? RenderError, string Animation, string Skin) InspectAndRender(
+    private (InspectResult Result, AssetRenderSession? Session, RenderedFrame? Frame, string? RenderError, string Animation, IReadOnlyList<string> Skins) InspectAndRender(
         string path,
         string? atlasPathOverride,
-        (string? Animation, string? Skin) remembered)
+        (string? Animation, IReadOnlyList<string>? Skins) remembered)
     {
         var result = assetService!.Inspect(path, atlasPathOverride, null);
         var selection = ResolveSelection(result, remembered);
@@ -2575,17 +2585,17 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 previewPixelWidth,
                 previewPixelHeight,
                 false,
-                result.Skins.Count == 0 ? [] : [selection.Skin]);
-            return (result, session, frame, null, selection.Animation, selection.Skin);
+                result.Skins.Count == 0 ? [] : selection.Skins);
+            return (result, session, frame, null, selection.Animation, selection.Skins);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             session?.Dispose();
-            return (result, null, null, exception.Message, selection.Animation, selection.Skin);
+            return (result, null, null, exception.Message, selection.Animation, selection.Skins);
         }
     }
 
-    private void ApplyAsset(InspectResult result, AssetRenderSession? session, RenderedFrame? frame, string? renderError, string animation, string skin)
+    private void ApplyAsset(InspectResult result, AssetRenderSession? session, RenderedFrame? frame, string? renderError, string animation, IReadOnlyList<string> skins)
     {
         ClearSceneLayers();
         isPrototypePreview = false;
@@ -2599,7 +2609,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
             ? result.Diagnostics
             : [.. result.Diagnostics, new Diagnostic("error", "RENDER_FAILED", renderError, result.Asset.SkeletonPath)]);
         selectedAnimation = animation.Length == 0 ? null : animation;
-        selectedSkin = skin;
+        selectedSkin = skins[0];
         if (renderError is null && session is not null && frame is not null)
         {
             var layer = new SceneLayerViewModel(
@@ -2610,7 +2620,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 session,
                 0,
                 SceneLayerChanged,
-                SceneLayerChanging);
+                SceneLayerChanging,
+                skins.Skip(1));
             sceneLayers.Add(layer);
             selectedSceneLayer = layer;
             Changed(nameof(SceneLayers));
@@ -2859,15 +2870,16 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
         _ = RenderPreviewAsync();
     }
 
-    private void QueueSlotMetadata()
+    private void QueueSlotMetadata(bool reload = false)
     {
-        var layers = sceneLayers.Where(layer => layer.PreviewFrame is not null && layer.PreviewScene is null).ToArray();
+        var layers = sceneLayers.Where(layer => layer.PreviewFrame is not null && (reload || layer.PreviewScene is null)).ToArray();
         foreach (var layer in layers)
             _ = LoadSlotMetadataAsync(layer);
     }
 
     private async Task LoadSlotMetadataAsync(SceneLayerViewModel layer)
     {
+        var skins = layer.AppliedSkins;
         try
         {
             var scene = await Task.Run(
@@ -2875,12 +2887,14 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                     layer.Animation,
                     Math.Min((float)Position, (float)layer.Duration),
                     layer.Pma,
-                    string.IsNullOrWhiteSpace(layer.SelectedSkin) ? [] : [layer.SelectedSkin],
+                    skins,
                     playbackCancellation.Token,
                     (float)layer.TrackAlpha,
                     layer.SlotDisplaySettings),
                 playbackCancellation.Token);
             if (disposed || !sceneLayers.Contains(layer)) return;
+            // A load for skins that changed meanwhile must not replace a newer scene.
+            if (layer.PreviewScene is not null && !ReferenceEquals(skins, layer.AppliedSkins)) return;
             layer.PublishScene(scene);
             Changed(nameof(HasGpuPreview));
             Changed(nameof(IsCpuPreviewVisible));
@@ -2918,7 +2932,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                             layer.Animation,
                             Math.Min(time, (float)layer.Duration),
                             layer.Pma,
-                            string.IsNullOrWhiteSpace(layer.SelectedSkin) ? [] : [layer.SelectedSkin],
+                            layer.AppliedSkins,
                             playbackCancellation.Token,
                             (float)layer.TrackAlpha,
                             layer.SlotDisplaySettings,
@@ -2952,7 +2966,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                             width,
                             height,
                             layer.Pma,
-                            string.IsNullOrWhiteSpace(layer.SelectedSkin) ? [] : [layer.SelectedSkin],
+                            layer.AppliedSkins,
                             playbackCancellation.Token,
                             (float)layer.TrackAlpha,
                             slots: layer.SlotDisplaySettings,
@@ -2963,7 +2977,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                                 layer.Animation,
                                 Math.Min(time, (float)layer.Duration),
                                 layer.Pma,
-                                string.IsNullOrWhiteSpace(layer.SelectedSkin) ? [] : [layer.SelectedSkin],
+                                layer.AppliedSkins,
                                 playbackCancellation.Token,
                                 (float)layer.TrackAlpha,
                                 layer.SlotDisplaySettings,
@@ -3150,7 +3164,15 @@ public sealed class ShellViewModel : INotifyPropertyChanged, IDisposable
                 sceneLayers.Select(layer => layer.SkeletonPath),
                 StringComparer.OrdinalIgnoreCase))
             for (var index = 0; index < sceneLayers.Count; index++)
-                sceneLayers[index].ApplyDocument(entry.Layers[index]);
+            {
+                var layer = sceneLayers[index];
+                var previousAnimation = layer.Animation;
+                layer.ApplyDocument(entry.Layers[index]);
+                if (layer.Animation == previousAnimation) continue;
+                layerMixes.Remove(layer);
+                if (ReferenceEquals(layer, selectedSceneLayer)) ClearLoopRange();
+            }
+        RememberCurrentSelections();
         sceneDirty = entry.SceneDirty;
         Changed(string.Empty);
         QueuePreviewRender();
